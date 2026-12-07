@@ -16,8 +16,10 @@ multi-window flows work.
 Electron renders in its **bundled Chromium only** — the renderer can't run in a
 plain browser because it depends on the `window.lumox` bridge the preload injects.
 So there is **no Firefox/Chrome cross-browser matrix**; the one "browser" is
-Electron's Chromium. The window runs **maximized** (as in normal use), not pinned
-to a fixed box, so screenshots reflect the real layout.
+Electron's Chromium. The suite runs **headless**: `LUMOX_HEADLESS=1` makes
+`main/windows.ts` create every window hidden with Electron **offscreen rendering**
+(frames keep rendering, `requestAnimationFrame` keeps ticking, no window on the
+desktop) and gives the main window a fixed **1920×1080** content area.
 
 Coverage is **two layers** (~130 tests):
 
@@ -40,8 +42,9 @@ Coverage is **two layers** (~130 tests):
   - **`electronApp`** (worker-scoped) launches the app once via
     `electron.launch({ args: ['.'] })` with `LUMOX_SEED=1` (force the bundled demo
     show — 12 fixtures, 4 auto-groups, 9 banks / 55 scenes) and `LUMOX_DEV=1` (enable
-    the `window.lumox.dev.eval` main-process bridge); `ELECTRON_RUN_AS_NODE` is
-    stripped (it makes `main/index.ts` bail by design). Runs the window maximized;
+    the `window.lumox.dev.eval` main-process bridge) and `LUMOX_HEADLESS=1` (hidden
+    offscreen windows, 1920×1080); `ELECTRON_RUN_AS_NODE` is stripped (it makes
+    `main/index.ts` bail by design);
     teardown calls `app.exit(0)` to bypass the unsaved-changes close guard.
   - **`page`** (test-scoped) returns the main renderer window and runs `resetState`:
     destroy child windows, **reload the renderer** (so view-local DOM state never

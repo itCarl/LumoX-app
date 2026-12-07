@@ -12,6 +12,9 @@ import { midiService } from './services/MidiService';
 // `__dirname` is the native CJS runtime value (CJS bundle output).
 export const APP_ROOT = path.join(__dirname, '..', '..');
 const PRELOAD = path.join(__dirname, '..', 'preload.cjs');
+// Automated test runs (LUMOX_HEADLESS=1): windows stay hidden but keep rendering
+// at full speed, and the main window gets a fixed 1920×1080 content area.
+const HEADLESS = process.env.LUMOX_HEADLESS === '1';
 
 // App icon (window + taskbar). Generated from assets/icon.svg via `npm run icons`.
 // Windows wants .ico; other platforms take the PNG (macOS ignores it — its dock
@@ -41,6 +44,7 @@ function hardenWindow(win: BrowserWindow): void {
 
 export function createWindow(): void {
   const win = new BrowserWindow({
+    show: !HEADLESS,
     width: 1280,
     height: 800,
     minWidth: 1024,
@@ -53,11 +57,13 @@ export function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: !HEADLESS, offscreen: HEADLESS,
     },
   });
   mainWindow = win;
   hardenWindow(win);
-  win.maximize();   // always start full screen
+  if (HEADLESS) win.setContentSize(1920, 1080);
+  else win.maximize();   // always start full screen
   win.loadFile(path.join(APP_ROOT, 'renderer', 'index.html'));
 
   // Tell the renderer when maximize state flips so it can swap the icon.
@@ -89,6 +95,7 @@ export function openEditorWindow(defId?: string): void {
   // button on Windows. A top-level window gets its own entry so the user can
   // pick the editor from the taskbar / alt-tab independently.
   editorWindow = new BrowserWindow({
+    show: !HEADLESS,
     width: 860, height: 720,
     minWidth: 640, minHeight: 560,
     frame: false,
@@ -99,6 +106,7 @@ export function openEditorWindow(defId?: string): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: !HEADLESS, offscreen: HEADLESS,
     },
   });
   hardenWindow(editorWindow);
@@ -111,6 +119,7 @@ export function openMidiWindow(): void {
   // Top-level (no `parent`) so it gets its own taskbar entry — same rationale as
   // the fixture editor: the user can pick the MIDI mapping window independently.
   midiWindow = new BrowserWindow({
+    show: !HEADLESS,
     width: 860, height: 640,
     minWidth: 680, minHeight: 480,
     frame: false,
@@ -121,6 +130,7 @@ export function openMidiWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: !HEADLESS, offscreen: HEADLESS,
     },
   });
   hardenWindow(midiWindow);
@@ -137,12 +147,13 @@ let dialogWindow: BrowserWindow | null = null;
 export function openDialogWindow(width: number, height: number, onClosed: () => void): void {
   if (dialogWindow && !dialogWindow.isDestroyed()) { dialogWindow.focus(); return; }
   dialogWindow = new BrowserWindow({
+    show: !HEADLESS,
     width, height,
     resizable: false, minimizable: false, maximizable: false,
     frame: false,
     backgroundColor: '#232323',
     icon: ICON,
-    webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !HEADLESS, offscreen: HEADLESS },
   });
   hardenWindow(dialogWindow);
   dialogWindow.loadFile(path.join(APP_ROOT, 'renderer', 'dialog.html'));
@@ -159,12 +170,13 @@ let panelWindow: BrowserWindow | null = null;
 export function openPanelWindow(width: number, height: number): void {
   if (panelWindow && !panelWindow.isDestroyed()) panelWindow.close();   // replace any open panel
   panelWindow = new BrowserWindow({
+    show: !HEADLESS,
     width, height,
     minWidth: 360, minHeight: 320,
     frame: false,
     backgroundColor: '#232323',
     icon: ICON,
-    webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !HEADLESS, offscreen: HEADLESS },
   });
   hardenWindow(panelWindow);
   panelWindow.loadFile(path.join(APP_ROOT, 'renderer', 'panel.html'));

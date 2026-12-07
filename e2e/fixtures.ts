@@ -99,17 +99,12 @@ export const test = base.extend<Record<string, never>, Fixtures>({
     // Playwright parses this signature for fixture deps — it MUST be a destructure.
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
-      const env: Record<string, string> = { ...process.env, LUMOX_SEED: '1', LUMOX_DEV: '1', NODE_ENV: 'development' } as Record<string, string>;
+      const env: Record<string, string> = { ...process.env, LUMOX_SEED: '1', LUMOX_DEV: '1', LUMOX_HEADLESS: '1', NODE_ENV: 'development' } as Record<string, string>;
       delete (env as Record<string, string | undefined>).ELECTRON_RUN_AS_NODE;
 
       const electronApp = await electron.launch({ args: ['.'], cwd: APP_ROOT, env });
 
       const win = await electronApp.firstWindow();
-      // Run maximized, as the app does in normal use.
-      await electronApp.evaluate(({ BrowserWindow }) => {
-        const w = BrowserWindow.getAllWindows()[0];
-        if (w && !w.isMaximized()) w.maximize();
-      });
       await win.waitForSelector('.gb-tile', { state: 'attached', timeout: 30_000 });
       await win.waitForSelector('.workspace', { state: 'visible' });
 
