@@ -7,18 +7,15 @@ import { show } from '../context';
 import { rebuildSceneTrack } from '../services/SceneOrchestrator';
 import { palettes, presets, newId, BUILTIN_PALETTES } from '../services/presets';
 import { sceneJSON } from '../serializers';
+import { cleanHexList } from '../validateFxLayer';
 
-const HEX6 = /^#?[0-9a-fA-F]{6}$/;
-const norm6 = (h: string): string => (h.startsWith('#') ? h.toLowerCase() : `#${h.toLowerCase()}`);
-const cleanColors = (c: unknown): string[] =>
-  (Array.isArray(c) ? c : []).filter((h): h is string => typeof h === 'string' && HEX6.test(h)).map(norm6);
 
 export function registerPaletteHandlers(): void {
   // ---- colour palettes ----
   // Built-in curated palettes first (read-only), then the user's saved ones.
   handle('lumox:palettes:list', () => [...BUILTIN_PALETTES, ...palettes.list()]);
   handle('lumox:palettes:add', (_e, { name, colors }) =>
-    palettes.add({ id: newId('pal'), name: (name || 'Palette').toString().slice(0, 60), colors: cleanColors(colors) }));
+    palettes.add({ id: newId('pal'), name: (name || 'Palette').toString().slice(0, 60), colors: cleanHexList(colors) }));
   handle('lumox:palettes:rename', (_e, { id, name }) => { palettes.rename(id, String(name).slice(0, 60)); });
   handle('lumox:palettes:remove', (_e, id) => { palettes.remove(id); });
 

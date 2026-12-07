@@ -484,8 +484,8 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
     const byGroup = new Map<string, { id: string; name: string }[]>();
     for (const t of state.attrs) { if (armed.has(t.id)) continue; const arr = byGroup.get(t.group) ?? []; arr.push(t); byGroup.set(t.group, arr); }
     const groups = [...byGroup].map(([g, ts]) =>
-      `<optgroup label="${g}">${ts.map((t) => `<option value="${t.id}">${t.name}</option>`).join('')}</optgroup>`).join('');
-    return html`<select class="sp-select" data-armattr>${raw(`<option value="">Arm feature…</option>${groups}`)}</select>`;
+      html`<optgroup label="${g}">${ts.map((t) => html`<option value="${t.id}">${t.name}</option>`)}</optgroup>`);
+    return html`<select class="sp-select" data-armattr><option value="">Arm feature…</option>${groups}</select>`;
   }
 
   // The Features list for a value-driving layer — one armed attribute per block

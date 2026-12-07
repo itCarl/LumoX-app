@@ -35,6 +35,16 @@ export class EasyMidiBackend {
   openOutput(name: string): EasyMidiOutput { return new EasyMidiOutput(this.easymidi, name); }
 }
 
+/** The node-midi port easymidi wraps. Only the call we need is typed. */
+interface RawMidiPort { ignoreTypes?(sysex: boolean, timing: boolean, activeSensing: boolean): void; }
+
+/** easymidi keeps its node-midi port private (`_input`, `input` in older
+ *  versions) and offers no API to enable timing messages — reach it here only. */
+function rawPortOf(port: unknown): RawMidiPort | undefined {
+  const p = port as { _input?: RawMidiPort; input?: RawMidiPort } | null;
+  return p?._input ?? p?.input;
+}
+
 class EasyMidiInput extends MidiInput {
   _mod: any;
   _port: any;
@@ -50,8 +60,7 @@ class EasyMidiInput extends MidiInput {
     // 'clock' events below actually fire (needed for MIDI-clock tempo sync).
     // ignoreTypes(sysex, timing, activeSensing) — keep sysex/sensing ignored.
     try {
-      const raw = (this._port as any)._input ?? (this._port as any).input;
-      raw?.ignoreTypes?.(true, false, true);
+      rawPortOf(this._port)?.ignoreTypes?.(true, false, true);
     } catch { /* backend without a raw port — clock simply won't arrive */ }
     this._port.on('noteon',     (m: any) => this.emit('noteon',     m));
     this._port.on('noteoff',    (m: any) => this.emit('noteoff',    m));
