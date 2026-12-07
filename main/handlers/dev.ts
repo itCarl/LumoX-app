@@ -7,7 +7,7 @@
 // packaged build — this is a deliberate arbitrary-code surface (see security.md).
 // The `npm run shot` wrapper sets LUMOX_DEV=1 for screenshot runs.
 
-import { ipcMain } from 'electron';
+import { handle } from '../ipc';
 import { engine, show, banks } from '../context';
 import { getSelection } from '../services/SelectionService';
 import { programmerSummary } from '../services/OutputPatchService';
@@ -53,10 +53,10 @@ export function registerDevHandlers(): void {
 
   // Run `code` as an async body with engine/show/banks in scope; return its
   // (serialized) value. Throws propagate to the caller as a rejected invoke.
-  ipcMain.handle('lumox:dev:eval', async (_e, code: string) => {
+  handle('lumox:dev:eval', async (_e, code: string) => {
     const fn = new Function('engine', 'show', 'banks', `return (async () => { ${code} })();`);
     return safe(await fn(engine, show, banks));
   });
 
-  ipcMain.handle('lumox:dev:state', () => snapshot());
+  handle('lumox:dev:state', () => snapshot());
 }

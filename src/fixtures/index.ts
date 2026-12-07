@@ -34,6 +34,7 @@ export type { StageTransform, Vec2, EmitterSource, EmitterGrid } from './emitter
 export { buildMatrixDefinition } from './generators/matrix';
 export type { MatrixGenOptions } from './generators/matrix';
 export { FixtureLibrary } from './FixtureLibrary';
+export type { VendorInfo } from './FixtureLibrary';
 export { FixtureValidator } from './FixtureValidator';
 export { FixtureImporter, ImporterRegistry } from './importers/Importer';
 export { LumoxImporter } from './importers/LumoxImporter';

@@ -1,7 +1,7 @@
 // Palettes + FX-rack presets IPC. Palettes are named hex lists reused by COLOR
 // layers; presets are named copies of a scene's FX rack, applied to any scene.
 
-import { ipcMain } from 'electron';
+import { handle } from '../ipc';
 import { normalizeLayer } from '../../src/index';
 import { show } from '../context';
 import { rebuildSceneTrack } from '../services/SceneOrchestrator';
@@ -16,20 +16,20 @@ const cleanColors = (c: unknown): string[] =>
 export function registerPaletteHandlers(): void {
   // ---- colour palettes ----
   // Built-in curated palettes first (read-only), then the user's saved ones.
-  ipcMain.handle('lumox:palettes:list', () => [...BUILTIN_PALETTES, ...palettes.list()]);
-  ipcMain.handle('lumox:palettes:add', (_e, { name, colors }) =>
+  handle('lumox:palettes:list', () => [...BUILTIN_PALETTES, ...palettes.list()]);
+  handle('lumox:palettes:add', (_e, { name, colors }) =>
     palettes.add({ id: newId('pal'), name: (name || 'Palette').toString().slice(0, 60), colors: cleanColors(colors) }));
-  ipcMain.handle('lumox:palettes:rename', (_e, { id, name }) => { palettes.rename(id, String(name).slice(0, 60)); });
-  ipcMain.handle('lumox:palettes:remove', (_e, id) => { palettes.remove(id); });
+  handle('lumox:palettes:rename', (_e, { id, name }) => { palettes.rename(id, String(name).slice(0, 60)); });
+  handle('lumox:palettes:remove', (_e, id) => { palettes.remove(id); });
 
   // ---- FX-rack presets ----
-  ipcMain.handle('lumox:presets:list', () => presets.list());
-  ipcMain.handle('lumox:presets:saveRack', (_e, { sceneId, name }) => {
+  handle('lumox:presets:list', () => presets.list());
+  handle('lumox:presets:saveRack', (_e, { sceneId, name }) => {
     const s = show.scenes.get(sceneId);
     if (!s || !s.layers.length) return null;
     return presets.add({ id: newId('pre'), name: (name || s.name).toString().slice(0, 60), layers: structuredClone(s.layers) });
   });
-  ipcMain.handle('lumox:presets:applyRack', (_e, { sceneId, presetId }) => {
+  handle('lumox:presets:applyRack', (_e, { sceneId, presetId }) => {
     const s = show.scenes.get(sceneId);
     const p = presets.get(presetId);
     if (!s || !p) return null;
@@ -38,6 +38,6 @@ export function registerPaletteHandlers(): void {
     rebuildSceneTrack(s);
     return sceneJSON(s);
   });
-  ipcMain.handle('lumox:presets:rename', (_e, { id, name }) => { presets.rename(id, String(name).slice(0, 60)); });
-  ipcMain.handle('lumox:presets:remove', (_e, id) => { presets.remove(id); });
+  handle('lumox:presets:rename', (_e, { id, name }) => { presets.rename(id, String(name).slice(0, 60)); });
+  handle('lumox:presets:remove', (_e, id) => { presets.remove(id); });
 }

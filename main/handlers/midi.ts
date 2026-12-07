@@ -7,16 +7,13 @@
 // the project dirty + records an undo step (it isn't created through a wrapped
 // IPC call, so the registry's auto-dirty doesn't see it).
 
-import { ipcMain, BrowserWindow } from 'electron';
+import { handle, broadcast } from '../ipc';
 import { midiService } from '../services/MidiService';
 import type { MidiBindingOptions } from '../services/MidiService';
 import { openMidiWindow } from '../windows';
 import { markDirty } from '../services/ProjectService';
 import { recordHistory } from '../services/HistoryService';
 
-function broadcast(channel: string, payload?: unknown): void {
-  for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, payload);
-}
 
 export function registerMidiHandlers(): void {
   midiService.on('status', (s) => broadcast('midi:status', s));
@@ -27,13 +24,13 @@ export function registerMidiHandlers(): void {
   midiService.on('feedback', (f) => broadcast('midi:feedback', f));
   midiService.on('dirty', () => { markDirty(); recordHistory('lumox:midi:learn'); });
 
-  ipcMain.handle('lumox:midi:openWindow', () => openMidiWindow());
-  ipcMain.handle('lumox:midi:status', () => midiService.status());
-  ipcMain.handle('lumox:midi:listBindings', () => midiService.listBindings());
-  ipcMain.handle('lumox:midi:beginAssign', () => midiService.beginAssign());
-  ipcMain.handle('lumox:midi:pickTarget', (_e, descriptor: string | string[]) => midiService.pickTarget(descriptor));
-  ipcMain.handle('lumox:midi:cancelAssign', () => midiService.cancelAssign());
-  ipcMain.handle('lumox:midi:setBindingOptions', (_e, { id, options }: { id: string; options: MidiBindingOptions }) =>
+  handle('lumox:midi:openWindow', () => openMidiWindow());
+  handle('lumox:midi:status', () => midiService.status());
+  handle('lumox:midi:listBindings', () => midiService.bindingViews());
+  handle('lumox:midi:beginAssign', () => midiService.beginAssign());
+  handle('lumox:midi:pickTarget', (_e, descriptor: string | string[]) => midiService.pickTarget(descriptor));
+  handle('lumox:midi:cancelAssign', () => midiService.cancelAssign());
+  handle('lumox:midi:setBindingOptions', (_e, { id, options }: { id: string; options: MidiBindingOptions }) =>
     midiService.setBindingOptions(id, options));
-  ipcMain.handle('lumox:midi:removeBinding', (_e, { id }: { id: string }) => midiService.removeBinding(id));
+  handle('lumox:midi:removeBinding', (_e, { id }: { id: string }) => midiService.removeBinding(id));
 }

@@ -21,7 +21,9 @@ import { html, mount, raw } from '../lib/dom';
 import { makeKnob } from '../lib/knob';
 import { toggle as toggleSwitch } from '../lib/widgets';
 import { promptText } from '../lib/prompt';
-import type { SceneInfo, FxLayerInfo, FxKind } from '../lumox';
+import type { BankDTO, SceneDTO, FxLayerDTO } from '../../main/dto';
+import type { FxKind, FxOrder, ReleaseScope } from '../../src/index';
+import { CURVE_WAVES, FX_ORDERS, MOVE_SHAPES, MATRIX_PATTERNS } from '../../src/show/sceneEnums';
 
 const { lumox } = window;
 
@@ -207,7 +209,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   const content = mount(tile.querySelector('#sp-content') as HTMLElement);
 
   const state = {
-    scene: null as SceneInfo | null,
+    scene: null as SceneDTO | null,
     bpm: 120,
     view: 'rack' as View,              // which page the rail has open
     layerId: null as string | null,    // FX layer expanded inline in the rack (null = all collapsed)
@@ -228,11 +230,11 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   // Banks (with their scene lists) feed the Advanced tab's jump-to picker and the
   // specific-bank release/protect checklists; refreshed when that tab is opened.
   const loadBanks = async () => {
-    const list = await lumox.banks.list().catch(() => []) as any[];
-    state.banks = list.map((b) => ({ id: b.id, name: b.name, scenes: (b.scenes ?? []).map((sc: any) => ({ id: sc.id, name: sc.name })) }));
+    const list = await lumox.banks.list().catch((): BankDTO[] => []);
+    state.banks = list.map((b) => ({ id: b.id, name: b.name, scenes: b.scenes.map((sc) => ({ id: sc.id, name: sc.name })) }));
   };
 
-  const layer = (): FxLayerInfo | null => state.scene?.layers.find((l) => l.id === state.layerId) ?? null;
+  const layer = (): FxLayerDTO | null => state.scene?.layers.find((l) => l.id === state.layerId) ?? null;
 
   let suppressId: string | null = null;
   const emitUpdated = (id: string) => { suppressId = id; bus.emit(EV.SCENE_UPDATED, id); suppressId = null; };
@@ -256,7 +258,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   }
   // Apply an IPC call returning the updated scene (or {scene} for addLayer).
   async function apply(p: Promise<unknown>, affectsBanks = false): Promise<void> {
-    const res = await p.catch(() => null) as SceneInfo | { scene: SceneInfo; layerId: string } | null;
+    const res = await p.catch(() => null) as SceneDTO | { scene: SceneDTO; layerId: string } | null;
     if (!res) return;
     const info = 'scene' in res ? res.scene : res;
     state.scene = info;
@@ -290,7 +292,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
 
   // Tell the fader editor whether a value-driving layer is open for arming, so it
   // can show FX badges on the strips. Null whenever nothing armable is expanded.
-  function broadcastArm(s: SceneInfo | null): void {
+  function broadcastArm(s: SceneDTO | null): void {
     const l = s && state.view === 'rack' ? layer() : null;
     const cfg = l && (l.curve ?? l.value ?? l.chaser);
     bus.emit(EV.FX_ARM, cfg ? { sceneId: s!.id, layerId: l!.id, armed: cfg.features.map((f) => f.attr) } : null);
@@ -299,7 +301,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   // ---- right-hand section rail -------------------------------------------
   // Always-visible quick switch between the top-level pages. A layer page is a
   // sub-page of the rack, so the rail shows FX Rack active while editing a layer.
-  function updateRail(s: SceneInfo | null): void {
+  function updateRail(s: SceneDTO | null): void {
     railEl.hidden = false;                 // always visible — disabled (greyed) when no scene, never hidden
     const active = state.view;
     for (const b of railBtns) {
@@ -313,7 +315,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   // default (no cell — just the scene's stored values); STEPS turns the base into a
   // timed cue sequence. Shared by the rack page and the no-scene skeleton.
   const GRID_KINDS: FxKind[] = ['color', 'chaser', 'move', 'value', 'curve', 'matrix'];
-  const addGrid = (s: SceneInfo | null) => html`
+  const addGrid = (s: SceneDTO | null) => html`
     <div class="fxrack-grid" role="group" aria-label="Add base look or FX">
       <button class="fxgrid-btn fxgrid-steps${s?.type === 'chase' ? ' on' : ''}" data-act="basetype"
         title="${s?.type === 'chase' ? 'Steps base — click to return to a static base look' : 'Steps — sequence the base look as timed cues'}"
@@ -346,7 +348,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   // A scene is a STATIC base look by default (its stored values, set on the fader
   // bank); the rack lists the FX layers stacked on top. The STEPS toggle (add bar)
   // swaps the static base for a timed cue sequence, which then leads the rack.
-  function renderRack(s: SceneInfo) {
+  function renderRack(s: SceneDTO) {
     const chase = s.type === 'chase';
     content.set(html`
       <div class="fxrack">
@@ -363,7 +365,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   // One stacked layer block: an always-visible header (caret / enable / icon+name
   // / target / reorder / delete), and — when this is the expanded layer — its full
   // editor body inline below. Clicking the header toggles expansion (accordion).
-  function layerBlock(l: FxLayerInfo) {
+  function layerBlock(l: FxLayerDTO) {
     const open = l.id === state.layerId;
     const gid = l.target.mode === 'group' ? l.target.groupId : '';
     const tgt = l.target.mode === 'selection' ? 'Selection'
@@ -389,7 +391,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   // The layer page's editor body: target + sweep order, kind-specific config,
   // then timing (knobs + direction + driving mode). The knobs are mounted after
   // render by mountLayerControls().
-  function layerBody(l: FxLayerInfo) {
+  function layerBody(l: FxLayerDTO) {
     return html`
       <div class="fxe-row"><span class="sp-lbl">Target</span>
         <select class="sp-select" data-tgt="${l.id}">
@@ -400,7 +402,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
       </div>
       <div class="fxe-row"><span class="sp-lbl">Order</span>
         <select class="sp-select" data-ord="${l.id}">
-          ${(['patch', 'reverse', 'mirror', 'random', 'row', 'column', 'diagonal'] as const).map((o) => html`<option value="${o}" ${l.order === o ? 'selected' : ''}>${o[0].toUpperCase() + o.slice(1)}</option>`)}
+          ${FX_ORDERS.map((o) => html`<option value="${o}" ${l.order === o ? 'selected' : ''}>${o[0].toUpperCase() + o.slice(1)}</option>`)}
         </select>
       </div>
       ${kindEditor(l)}
@@ -429,7 +431,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
 
   // Mount the expanded layer's timing knobs and (for move/curve/value) start the
   // live preview animation. Called after the rack's innerHTML is in place.
-  function mountLayerControls(s: SceneInfo, l: FxLayerInfo): void {
+  function mountLayerControls(s: SceneDTO, l: FxLayerDTO): void {
     const kc = content.el.querySelector('#l-knobs') as HTMLElement | null;
     if (kc) {
       kc.appendChild(makeKnob({ label: 'SPEED', value: l.speed, min: 0.25, max: 4, default: 1, format: (v) => `${v.toFixed(2)}×`, onInput: (v) => { l.speed = v; redrawPreview(); }, onChange: (v) => apply(lumox.scenes.setLayerTiming(s.id, l.id, { speed: v })) }).el);
@@ -439,7 +441,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
     if (l.kind === 'move' || l.kind === 'curve' || l.kind === 'value') startPreviewAnim();
   }
 
-  function stepsBlock(s: SceneInfo) {
+  function stepsBlock(s: SceneDTO) {
     const last = s.steps.length - 1;
     return html`
       <div class="fxrack-hdr">STEPS</div>
@@ -524,7 +526,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
       <button class="fe-btn" data-act="pal-save" title="Save this palette"${canSave ? '' : ' disabled'}>Save</button>
     </div>`;
 
-  function kindEditor(l: FxLayerInfo) {
+  function kindEditor(l: FxLayerDTO) {
     if (l.kind === 'color' && l.color) {
       const c = l.color;
       const grad = c.palette.length
@@ -549,7 +551,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
     if (l.kind === 'move' && l.move) {
       const m = l.move;
       return html`
-        ${row('Shape', sel('shape', ['circle', 'figure8', 'line', 'square'].map((o) => [o, o === 'figure8' ? 'Figure 8' : o[0].toUpperCase() + o.slice(1)] as [string, string]), m.shape))}
+        ${row('Shape', sel('shape', MOVE_SHAPES.map((o) => [o, o === 'figure8' ? 'Figure 8' : o[0].toUpperCase() + o.slice(1)] as [string, string]), m.shape))}
         <div class="fxe-shape"><canvas class="fxe-canvas"></canvas></div>
         ${row('Size X', slider('sizeX', 0, 1, 0.01, m.sizeX, pct))}
         ${row('Size Y', slider('sizeY', 0, 1, 0.01, m.sizeY, pct))}
@@ -561,7 +563,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
     if ((l.kind === 'curve' && l.curve) || (l.kind === 'value' && l.value)) {
       const c = (l.curve ?? l.value)!;
       return html`
-        ${row('Waveform', sel('waveform', ['sine', 'triangle', 'sawtooth', 'square', 'random'].map((o) => [o, o[0].toUpperCase() + o.slice(1)] as [string, string]), c.waveform))}
+        ${row('Waveform', sel('waveform', CURVE_WAVES.map((o) => [o, o[0].toUpperCase() + o.slice(1)] as [string, string]), c.waveform))}
         <div class="fxe-shape fxe-wave"><canvas class="fxe-canvas"></canvas></div>
         ${row('Duty', slider('duty', 0, 1, 0.01, c.duty, pct))}
         ${row('Invert', toggle('invert', c.invert))}
@@ -582,7 +584,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
         : 'linear-gradient(90deg, #ff0040, #ffd000, #5cff4a, #00e0ff, #6a4bff, #ff45c8, #ff0040)';
       return html`
         <div class="fxe-hint">Pixel-maps each emitter by its 2D position on the STAGE tile.</div>
-        ${row('Pattern', sel('pattern', [['wipe', 'Wipe'], ['radial', 'Radial'], ['plasma', 'Plasma']], m.pattern))}
+        ${row('Pattern', sel('pattern', MATRIX_PATTERNS.map((o) => [o, o[0].toUpperCase() + o.slice(1)] as [string, string]), m.pattern))}
         <div class="fxe-gradient" style="background:${grad}"></div>
         <div class="fxe-row"><span class="sp-lbl">Palette</span>
           <span class="cfx-pal">
@@ -600,7 +602,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   }
 
   // ---- scene properties view ---------------------------------------------
-  function renderScene(s: SceneInfo) {
+  function renderScene(s: SceneDTO) {
     const chase = s.type === 'chase';
     const field = (label: string, name: string, value: number, unit: string, step: number) => html`
       <div class="sp-field"><span class="sp-lbl">${label}</span>
@@ -663,7 +665,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   // to their own handlers, separate from the FX-layer config wiring.
   const SCOPE_OPTS: [string, string][] = [['off', 'Off'], ['all', 'All'], ['bank', 'Bank'], ['outside-bank', 'Outside bank'], ['specific', 'Specific']];
 
-  function renderAdvanced(s: SceneInfo) {
+  function renderAdvanced(s: SceneDTO) {
     const advSeg = (field: string, opts: [string, string][], val: string) =>
       html`<span class="seg sp-seg">${opts.map(([v, l]) => html`<button class="seg-btn${v === val ? ' active' : ''}" data-adv="${field}" data-val="${v}">${l}</button>`)}</span>`;
     const advToggle = (field: string, on: boolean) =>
@@ -725,7 +727,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   let phaseSync: { phaseMs: number; periodMs: number; paused: boolean; layerId: string; at: number } | null = null;
   const PHASE_STALE_MS = 500;
 
-  function layerPeriodMs(l: FxLayerInfo): number {
+  function layerPeriodMs(l: FxLayerDTO): number {
     if (l.driveMode === 'bpm') {
       const beat = 60000 / Math.max(1, state.bpm);
       return Math.max(1, beat / Math.max(0.0001, l.beatDiv));
@@ -734,7 +736,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   }
   // Raw phase clock (ms) + period to feed the preview: the engine's live
   // playhead dead-reckoned to `nowMs` when synced, else a free-run local clock.
-  function previewClock(l: FxLayerInfo, nowMs: number): { clockMs: number; periodMs: number } {
+  function previewClock(l: FxLayerDTO, nowMs: number): { clockMs: number; periodMs: number } {
     if (phaseSync && phaseSync.layerId === l.id && nowMs - phaseSync.at < PHASE_STALE_MS) {
       const clockMs = phaseSync.paused ? phaseSync.phaseMs : phaseSync.phaseMs + (nowMs - phaseSync.at);
       return { clockMs, periodMs: phaseSync.periodMs };
@@ -742,7 +744,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
     return { clockMs: nowMs, periodMs: layerPeriodMs(l) };
   }
   // Playhead position in cycles for a raw clock + period, honouring direction.
-  function previewPhaseCyc(l: FxLayerInfo, clockMs: number, periodMs: number): number {
+  function previewPhaseCyc(l: FxLayerDTO, clockMs: number, periodMs: number): number {
     let eff = clockMs;
     if (l.direction === 'backward') eff = -clockMs;
     else if (l.direction === 'bounce') {
@@ -828,7 +830,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   // belongs to the selection the badge link is empty, so fall back to plain 1..N
   // beam numbering so the preview is still readable. `beams` may exceed the id list
   // (e.g. a stale frame) — pad with nulls so the dot count still drives the loop.
-  function beamLabels(l: FxLayerInfo): (string | null)[] {
+  function beamLabels(l: FxLayerDTO): (string | null)[] {
     const ids = l.beamFixtureIds ?? [];
     const byBadge = ids.map((id) => { const i = selOrder.indexOf(id); return i >= 0 ? String(i + 1) : null; });
     const out: (string | null)[] = [];
@@ -896,7 +898,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   });
   content.on('change', '[data-ord]', (_e, t) => {
     const s = state.scene; if (!s) return;
-    apply(lumox.scenes.setLayerOrder(s.id, (t as HTMLElement).dataset.ord as string, (t as HTMLInputElement).value as import('../lumox').FxOrder));
+    apply(lumox.scenes.setLayerOrder(s.id, (t as HTMLElement).dataset.ord as string, (t as HTMLInputElement).value as FxOrder));
   });
 
   // layer config fields (selects + ranges) and timing numeric fields
@@ -926,7 +928,8 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   content.on('click', '[data-cfgtoggle]', (_e, t) => {
     const s = state.scene, l = layer(); if (!s || !l) return;
     const f = (t as HTMLElement).dataset.cfgtoggle as string;
-    const cur = (l.color as any)?.[f] ?? (l.move as any)?.[f] ?? (l.curve as any)?.[f] ?? (l.value as any)?.[f] ?? false;
+    const cfg = (l.color ?? l.move ?? l.curve ?? l.value) as Record<string, unknown> | undefined;
+    const cur = cfg?.[f] ?? false;
     apply(lumox.scenes.setLayerConfig(s.id, l.id, { [f]: !cur }));
   });
 
@@ -992,7 +995,7 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
   }
 
   // ---- Advanced controls -------------------------------------------------
-  function applyAdv(s: SceneInfo, field: string, val: string): void {
+  function applyAdv(s: SceneDTO, field: string, val: string): void {
     switch (field) {
       case 'priority': apply(lumox.scenes.setPriority(s.id, val as 'low' | 'normal' | 'high'), true); break;
       case 'loop-mode': apply(lumox.scenes.setLoop(s.id, { mode: val as 'always' | 'count' }), true); break;
@@ -1004,8 +1007,8 @@ export async function makeFxPaletteTile(): Promise<{ tile: HTMLElement }> {
         apply(lumox.scenes.setJumpTo(s.id, jt), true);
         break;
       }
-      case 'release-mode': apply(lumox.scenes.setReleaseMode(s.id, { mode: val as import('../lumox').ReleaseScope }), true); break;
-      case 'protect-mode': apply(lumox.scenes.setProtect(s.id, { mode: val as import('../lumox').ReleaseScope }), true); break;
+      case 'release-mode': apply(lumox.scenes.setReleaseMode(s.id, { mode: val as ReleaseScope }), true); break;
+      case 'protect-mode': apply(lumox.scenes.setProtect(s.id, { mode: val as ReleaseScope }), true); break;
     }
   }
   // segment buttons (data-adv on a <button data-val>)

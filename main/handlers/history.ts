@@ -3,20 +3,20 @@
 // renderer to rebuild its views (the same `project:loaded` path a project open
 // uses, since undo/redo replace the whole show).
 
-import { ipcMain } from 'electron';
+import { handle, sendTo } from '../ipc';
 import { getMainWindow } from '../windows';
 import { undo, redo, historyState } from '../services/HistoryService';
 
 export function registerHistoryHandlers(): void {
-  ipcMain.handle('lumox:history:state', () => historyState());
+  handle('lumox:history:state', () => historyState());
 
-  ipcMain.handle('lumox:history:undo', async () => {
-    if (await undo()) getMainWindow()?.webContents.send('project:loaded');
+  handle('lumox:history:undo', async () => {
+    if (await undo()) sendTo(getMainWindow()?.webContents, 'project:loaded');
     return historyState();
   });
 
-  ipcMain.handle('lumox:history:redo', async () => {
-    if (await redo()) getMainWindow()?.webContents.send('project:loaded');
+  handle('lumox:history:redo', async () => {
+    if (await redo()) sendTo(getMainWindow()?.webContents, 'project:loaded');
     return historyState();
   });
 }

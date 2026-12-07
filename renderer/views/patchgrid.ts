@@ -7,6 +7,7 @@ import { activeGroup } from '../lib/store';
 import { effect } from '@preact/signals-core';
 import { esc } from '../lib/html';
 import { openMenu } from '../lib/widgets';
+import type { FixtureDTO, GroupDTO } from '../../main/dto';
 
 const { lumox } = window;
 const CHANNELS = 512;
@@ -56,9 +57,9 @@ export async function makePatchGridTile() {
   // Fixed selectable universe space — patching a fixture into any of these creates
   // the universe (and its default output) on demand in the engine.
   const universes = Array.from({ length: UNIVERSE_COUNT }, (_, i) => ({ id: i, name: `Universe ${i + 1}` }));
-  let fixtures: any[] = [];
+  let fixtures: FixtureDTO[] = [];
   let viewMode = 'grid';   // 'grid' | 'list'
-  let lastCellFx: any[] = [];     // ch → fixture (current universe) for hover checks
+  let lastCellFx: (FixtureDTO | undefined)[] = [];     // ch → fixture (current universe) for hover checks
   let dragSpan = 0;        // channel count of the fixture being dragged
   let dragMoveId: string | null = null;   // id when an internal move is in progress
   let highlightGroup = 'all';  // group id to highlight (not filter)
@@ -176,7 +177,7 @@ export async function makePatchGridTile() {
   async function showFixtureMenu(e: MouseEvent, fxId: string) {
     const fx = fixtures.find((f) => f.id === fxId);
     if (!fx) return;
-    let groups: any[] = [];
+    let groups: GroupDTO[] = [];
     try { groups = await lumox.groups.list(); } catch { /* ignore */ }
     // groups the fixture is not already a member of
     const candidates = groups.filter((g) => !g.fixtureIds.includes(fxId));
@@ -194,7 +195,7 @@ export async function makePatchGridTile() {
               title: ok ? undefined : 'Non compatible channel configuration',
               onClick: async () => {
                 try { await lumox.groups.setFixtures(g.id, [...g.fixtureIds, fxId]); }
-                catch (err: any) { console.error('[groups] add failed:', err.message); }
+                catch (err) { console.error('[groups] add failed:', (err as Error).message); }
                 announce();
               },
             };
@@ -266,8 +267,8 @@ export async function makePatchGridTile() {
       } else if (defId) {
         await lumox.patch.add({ definitionId: defId, universeId: currentUni, startAddress, count: 1 });
       } else return;
-    } catch (err: any) {
-      const m = String(err.message || err).replace(/^Error:\s*/, '');
+    } catch (err) {
+      const m = String((err as Error).message || err).replace(/^Error:\s*/, '');
       console.error('[patch] drop failed:', m);
       flash(m);
     }

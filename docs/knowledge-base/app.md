@@ -15,7 +15,7 @@ nodes; the engine is also runnable standalone (`npm run headless`, `npm run cli`
 
 ```text
 renderer (GUI)  ──IPC──▶  main/  ──▶  Engine (src/)  ──▶  Outputs ──▶ network
- window.lumox.*     ipcMain.handle      tick loop        Art-Net / sACN
+ window.lumox.*     handle()            tick loop        Art-Net / sACN
 ```
 
 ### Engine (`src/`)
@@ -46,6 +46,8 @@ banks, palettes, transport, settings, project), channels namespaced
 | Path | Role |
 | --- | --- |
 | `main/index.ts` | Boots engine, creates windows, registers handlers, wires the show runtime |
+| `main/ipc-contract.ts` | **IPC contract** — `IpcInvoke` (every `lumox:*` channel → argument tuple + result) and `IpcEvents` (every main → renderer push → payload). Type-only, the single source of truth for the IPC surface |
+| `main/ipc.ts` | Typed `handle(channel, listener)` (registers a handler + flags show-mutating channels dirty and records undo), `sendTo(webContents, event, payload)`, `broadcast(event, payload)` |
 | `main/handlers/*` | Per-area `lumox:*` IPC handlers |
 | `main/services/SceneCompiler.ts` | Translates a `Scene` (show model) → `SceneMixer` track, resolving each FX layer's group + sweep order to absolute DMX target addresses (the one place the patch is consulted; the engine stays fixture-agnostic) |
 | `main/services/SceneOrchestrator.ts` | Scene playback orchestration — `recallScene` dipless crossfades, release/protect scopes, counted-loop completion (jump/release/pause), `rebuildSceneTrack` in place ([mix-engine.md](mix-engine.md)) |
@@ -58,14 +60,24 @@ banks, palettes, transport, settings, project), channels namespaced
 | `main/services/Transport.ts` | master tempo (BPM) for beat-synced scenes; persisted top-level in the project |
 | `main/services/MidiService.ts` | MIDI control surface — APC Mini MK2 ports, click-to-assign learn, binding dispatch + LED feedback ([midi.md](midi.md)) |
 | `main/validate.ts` | Range-checks IPC payloads (channel/universe/host) |
-| `main/dto.ts`, `serializers.ts`, `windows.ts` | DTOs, (de)serialization, window factory |
+| `main/dto.ts`, `serializers.ts`, `windows.ts` | DTOs (incl. dialog / panel specs), (de)serialization, window factory |
 | `main/context.ts` | **Leaf** — the single `engine` / `show` / `banks` / `discovery` instances + tiny pure helpers (group colour, fixture-config identity). Holds no orchestration; the show-domain services above import these singletons one-directionally |
-| `preload.ts` | contextBridge → `window.lumox.*` (built to `dist/preload.cjs`) |
+| `preload.ts` | contextBridge → `window.lumox.*` (built to `dist/preload.cjs`). Calls the contract through typed `invoke` / `on`; exports `LumoxApi = typeof api`, which `renderer/lumox.d.ts` puts on `Window` |
 
-**Adding an IPC handler:** add `ipcMain.handle('lumox:<area>:<action>', …)` in
-the matching `main/handlers/<area>.ts` module (not `index.ts`), mirror the call
-in `preload.ts`, type the result in `main/dto.ts` if it returns an object, map it
-via `main/serializers.ts`, and range-check inputs in `main/validate.ts`.
+**Adding an IPC channel:**
+1. Add the channel to `IpcInvoke` in `main/ipc-contract.ts` with its `args` tuple
+   and `result` (an object result gets a DTO in `main/dto.ts`, mapped via
+   `main/serializers.ts`). A push channel goes into `IpcEvents` instead.
+2. Register it with `handle('lumox:<area>:<action>', …)` from `main/ipc.ts` in the
+   matching `main/handlers/<area>.ts` module (not `index.ts`). The listener's
+   arguments are typed from the contract; still range-check them in
+   `main/validate.ts` — the renderer is untrusted.
+3. Expose it in `preload.ts` through `invoke(...)` (or `on(...)` for an event).
+   `window.lumox` picks it up automatically — there is no separate renderer typing.
+
+`npm run typecheck` fails until handler, preload and every renderer call agree
+with the contract. Renderer code imports shapes from `main/dto.ts` / the services
+with `import type` (erased from the bundle).
 
 ### Renderer (`renderer/`)
 
@@ -222,7 +234,7 @@ legacy loaders), handled in `main/handlers/project.ts` +
   also vetoes the close). The project handler injects this guard into `windows.ts`
   via `setCloseGuard()`, which vetoes the window `close` event until the dialog
   resolves.
-- **Dirty marker** — `registerHandlers()` wraps `ipcMain.handle` so any
+- **Dirty marker** — the typed `handle()` in `main/ipc.ts` wraps every handler so any
   show-mutating channel flips a dirty flag (read-only / live / playback / window
   channels don't — including the read-only library catalog queries
   `library:vendors`/`library:vendor`, which would otherwise dirty a fresh load).

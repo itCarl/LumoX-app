@@ -3,9 +3,12 @@
 // are mix layers; recall toggles opacity (one active per bank). Tracks are built
 // via `sceneTrack` so dynamic scenes always carry their FX channel targets.
 
-import { ipcMain } from 'electron';
-import { Scene, DMX_CHANNELS, TOTAL_CHANNELS, chaseStep, ChannelTypeRegistry } from '../../src/index';
-import type { SceneType, FxKind, FxOrder, FxLayer, FxFeature } from '../../src/index';
+import { handle } from '../ipc';
+import {
+  Scene, DMX_CHANNELS, TOTAL_CHANNELS, chaseStep, ChannelTypeRegistry,
+  SCENE_TYPES, FX_KINDS, FX_ORDERS, RELEASE_SCOPES, CURVE_WAVES, MOVE_SHAPES, MATRIX_PATTERNS, isOneOf,
+} from '../../src/index';
+import type { FxLayer, FxFeature } from '../../src/index';
 import { engine, show, banks } from '../context';
 import { updateActiveUniverses } from '../services/OutputPatchService';
 import { sceneTrack } from '../services/SceneCompiler';
@@ -13,13 +16,6 @@ import { recallScene, rebuildSceneTrack } from '../services/SceneOrchestrator';
 import { sceneJSON } from '../serializers';
 import { vChannel, vLevel } from '../validate';
 
-const SCENE_TYPES: SceneType[] = ['static', 'chase'];
-const FX_KINDS: FxKind[] = ['color', 'move', 'curve', 'chaser', 'value', 'matrix'];
-const FX_ORDERS: FxOrder[] = ['patch', 'reverse', 'mirror', 'random', 'row', 'column', 'diagonal'];
-const SCOPES: string[] = ['off', 'all', 'bank', 'outside-bank', 'specific'];
-const WAVES = ['sine', 'triangle', 'sawtooth', 'square', 'random'];
-const SHAPES = ['circle', 'figure8', 'line', 'square'];
-const MATRIX_PATTERNS = ['wipe', 'radial', 'plasma'];
 const HEX6 = /^#?[0-9a-fA-F]{6}$/;
 const norm6 = (h: string): string => (h.startsWith('#') ? h.toLowerCase() : `#${h.toLowerCase()}`);
 
@@ -41,7 +37,7 @@ function applyLayerConfig(L: FxLayer, p: Record<string, unknown>): void {
     if (typeof p.randomize === 'boolean') c.randomize = p.randomize;
   } else if (L.kind === 'move' && L.move) {
     const m = L.move;
-    if (typeof p.shape === 'string' && SHAPES.includes(p.shape)) m.shape = p.shape as typeof m.shape;
+    if (isOneOf(MOVE_SHAPES, p.shape)) m.shape = p.shape;
     if (typeof p.symmetry === 'boolean') m.symmetry = p.symmetry;
     if (p.sizeX != null) m.sizeX = clamp01(num(p.sizeX));
     if (p.sizeY != null) m.sizeY = clamp01(num(p.sizeY));
@@ -50,7 +46,7 @@ function applyLayerConfig(L: FxLayer, p: Record<string, unknown>): void {
     if (p.phaseShape != null) m.phaseShape = clampNum(num(p.phaseShape), 0, 360);
   } else if ((L.kind === 'curve' && L.curve) || (L.kind === 'value' && L.value)) {
     const c = (L.curve ?? L.value)!;
-    if (typeof p.waveform === 'string' && WAVES.includes(p.waveform)) c.waveform = p.waveform as typeof c.waveform;
+    if (isOneOf(CURVE_WAVES, p.waveform)) c.waveform = p.waveform;
     if (p.duty != null) c.duty = clamp01(num(p.duty));
     if (typeof p.invert === 'boolean') c.invert = p.invert;
     if (L.kind === 'value' && L.value && 'staticValue' in p) {
@@ -63,7 +59,7 @@ function applyLayerConfig(L: FxLayer, p: Record<string, unknown>): void {
     if (p.fade != null) c.fade = clamp01(num(p.fade));
   } else if (L.kind === 'matrix' && L.matrix) {
     const m = L.matrix;
-    if (typeof p.pattern === 'string' && MATRIX_PATTERNS.includes(p.pattern)) m.pattern = p.pattern as typeof m.pattern;
+    if (isOneOf(MATRIX_PATTERNS, p.pattern)) m.pattern = p.pattern;
     if (Array.isArray(p.palette)) m.palette = (p.palette as unknown[]).filter((h): h is string => typeof h === 'string' && HEX6.test(h)).map(norm6);
     if (p.saturation != null) m.saturation = clamp01(num(p.saturation));
     if (p.fade != null) m.fade = clamp01(num(p.fade));
@@ -73,11 +69,11 @@ function applyLayerConfig(L: FxLayer, p: Record<string, unknown>): void {
 }
 
 export function registerSceneHandlers(): void {
-  ipcMain.handle('lumox:scenes:list', () => show.listScenes().map(sceneJSON));
+  handle('lumox:scenes:list', () => show.listScenes().map(sceneJSON));
 
   // Sparse stored values of one scene — { [universeId]: { [absChannel]: value } }.
   // The fader editor reads these to populate faders in EDIT mode.
-  ipcMain.handle('lumox:scenes:values', (_e, id) => show.scenes.get(id)?.values ?? {});
+  handle('lumox:scenes:values', (_e, id) => show.scenes.get(id)?.values ?? {});
 
   // Live monitor for the fader editor's LIVE output view — whether a scene is
   // animating, its cycle length, and the current MIXED OUTPUT for the given
@@ -85,7 +81,7 @@ export function registerSceneHandlers(): void {
   // Lets the LIVE faders track a playing chase / movement scene. With `id` given
   // it reports that scene; with `id` null it reports whether ANY live scene is
   // periodic (the LIVE monitor isn't tied to one scene).
-  ipcMain.handle('lumox:scenes:monitor', (_e, { id, fixtureIds }) => {
+  handle('lumox:scenes:monitor', (_e, { id, fixtureIds }) => {
     let active = false;
     let cycleMs = 0;
     if (id) {
@@ -116,7 +112,7 @@ export function registerSceneHandlers(): void {
   // RGB-only fixture's virtual dimmer the editor passes an explicit `absChannel`
   // (a virtual-region address) instead. A null `value` removes the channel
   // (disengage). Mirrored into the live track so an active scene updates immediately.
-  ipcMain.handle('lumox:scenes:setChannel', (_e, { id, fixtureId, channel, value, absChannel, blind }) => {
+  handle('lumox:scenes:setChannel', (_e, { id, fixtureId, channel, value, absChannel, blind }) => {
     const s = show.scenes.get(id);
     const fx = show.patch.get(fixtureId);
     if (!s || !fx) return;
@@ -146,12 +142,12 @@ export function registerSceneHandlers(): void {
 
   // Commit staged BLIND edits to live output: rebuild the scene's mixer track from
   // its (now-edited) stored values, preserving opacity + playback.
-  ipcMain.handle('lumox:scenes:commit', (_e, id) => {
+  handle('lumox:scenes:commit', (_e, id) => {
     const s = show.scenes.get(id);
     if (s) { rebuildSceneTrack(s); updateActiveUniverses(); }
   });
 
-  ipcMain.handle('lumox:scenes:capture', (_e, { name, bankId } = {}) => {
+  handle('lumox:scenes:capture', (_e, { name, bankId } = {}) => {
     const s = Scene.snapshot({ name: name || 'New Scene', universes: engine.universes.list(), engagedOnly: true });
     show.addScene(s);
     engine.scenes.addTrack(sceneTrack(s));
@@ -159,30 +155,30 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:recall', (_e, { id, on }) => recallScene(id, on));
+  handle('lumox:scenes:recall', (_e, { id, on }) => recallScene(id, on));
 
-  ipcMain.handle('lumox:scenes:remove', (_e, id) => {
+  handle('lumox:scenes:remove', (_e, id) => {
     engine.scenes.removeTrack(id);
     show.removeScene(id);
     banks.purgeScene(id);
     updateActiveUniverses();
   });
 
-  ipcMain.handle('lumox:scenes:rename', (_e, { id, name }) => {
+  handle('lumox:scenes:rename', (_e, { id, name }) => {
     const s = show.scenes.get(id);
     if (s) s.name = name;
   });
 
-  ipcMain.handle('lumox:scenes:setColor', (_e, { id, color }) => {
+  handle('lumox:scenes:setColor', (_e, { id, color }) => {
     const s = show.scenes.get(id);
     if (s && color) s.color = color;
   });
 
   // Change a scene's playback type. Seeds a sensible tempo and (for chase) a
   // first step from the current look, then rebuilds the live track.
-  ipcMain.handle('lumox:scenes:setType', (_e, { id, type }) => {
+  handle('lumox:scenes:setType', (_e, { id, type }) => {
     const s = show.scenes.get(id);
-    if (!s || !SCENE_TYPES.includes(type)) return;
+    if (!s || !isOneOf(SCENE_TYPES, type)) return null;
     s.type = type;
     if (type === 'chase') {
       s.rateMs = 500;
@@ -193,7 +189,7 @@ export function registerSceneHandlers(): void {
   });
 
   // Chase tempo / FX cycle period in ms.
-  ipcMain.handle('lumox:scenes:setRate', (_e, { id, rateMs }) => {
+  handle('lumox:scenes:setRate', (_e, { id, rateMs }) => {
     const s = show.scenes.get(id);
     if (!s) return;
     s.rateMs = Math.max(20, Math.min(60000, Math.round(rateMs) || 500));
@@ -201,7 +197,7 @@ export function registerSceneHandlers(): void {
   });
 
   // Capture the current output as a new chase step (appended).
-  ipcMain.handle('lumox:scenes:addStep', (_e, id) => {
+  handle('lumox:scenes:addStep', (_e, id) => {
     const s = show.scenes.get(id);
     if (!s || s.type !== 'chase') return 0;
     s.steps.push(chaseStep(Scene.snapshot({ universes: engine.universes.list(), engagedOnly: true }).values));
@@ -210,7 +206,7 @@ export function registerSceneHandlers(): void {
   });
 
   // Delete a chase step by index.
-  ipcMain.handle('lumox:scenes:removeStep', (_e, { id, index }) => {
+  handle('lumox:scenes:removeStep', (_e, { id, index }) => {
     const s = show.scenes.get(id);
     if (!s || s.type !== 'chase') return 0;
     if (index >= 0 && index < s.steps.length) {
@@ -221,7 +217,7 @@ export function registerSceneHandlers(): void {
   });
 
   // Reorder a chase step (move by ±1, clamped). Returns the new index.
-  ipcMain.handle('lumox:scenes:moveStep', (_e, { id, index, delta }) => {
+  handle('lumox:scenes:moveStep', (_e, { id, index, delta }) => {
     const s = show.scenes.get(id);
     if (!s || s.type !== 'chase') return index;
     const to = index + (delta < 0 ? -1 : 1);
@@ -233,7 +229,7 @@ export function registerSceneHandlers(): void {
   });
 
   // Set a chase step's fade / wait timing (ms). Rebuilds the running track.
-  ipcMain.handle('lumox:scenes:setStepTiming', (_e, { id, index, fadeMs, waitMs }) => {
+  handle('lumox:scenes:setStepTiming', (_e, { id, index, fadeMs, waitMs }) => {
     const s = show.scenes.get(id);
     if (!s || s.type !== 'chase') return null;
     const step = s.steps[index];
@@ -249,14 +245,14 @@ export function registerSceneHandlers(): void {
   // so the live fade ramp and phase clock survive the edit. All return the
   // updated DTO so the panel re-renders from authoritative state.
 
-  ipcMain.handle('lumox:scenes:get', (_e, id) => {
+  handle('lumox:scenes:get', (_e, id) => {
     const s = show.scenes.get(id);
     return s ? sceneJSON(s) : null;
   });
 
   // DIMMER — the master level the scene fades toward. Applied live (instant)
   // while the scene is showing; just stored otherwise.
-  ipcMain.handle('lumox:scenes:setLevel', (_e, { id, level }) => {
+  handle('lumox:scenes:setLevel', (_e, { id, level }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     s.level = clamp01(level);
@@ -264,7 +260,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setSpeed', (_e, { id, speed }) => {
+  handle('lumox:scenes:setSpeed', (_e, { id, speed }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     s.speed = clampNum(speed, 0.05, 20);
@@ -273,7 +269,7 @@ export function registerSceneHandlers(): void {
   });
 
   // Fade timing (seconds) — stored; read by recallScene on the next recall.
-  ipcMain.handle('lumox:scenes:setFade', (_e, { id, fadeIn, fadeOut, fadeSpeed, phaseIn, phaseOut }) => {
+  handle('lumox:scenes:setFade', (_e, { id, fadeIn, fadeOut, fadeSpeed, phaseIn, phaseOut }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     if (fadeIn != null) s.fadeIn = clampNum(fadeIn, 0, 600);
@@ -284,7 +280,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setDrive', (_e, { id, mode, beatDiv }) => {
+  handle('lumox:scenes:setDrive', (_e, { id, mode, beatDiv }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     if (mode === 'off' || mode === 'bpm') s.driveMode = mode;
@@ -294,14 +290,14 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setStartMode', (_e, { id, mode }) => {
+  handle('lumox:scenes:setStartMode', (_e, { id, mode }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     if (mode === 'restart' || mode === 'continue' || mode === 'random') s.startMode = mode;
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setDirection', (_e, { id, direction }) => {
+  handle('lumox:scenes:setDirection', (_e, { id, direction }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     if (direction === 'forward' || direction === 'backward' || direction === 'bounce') s.direction = direction;
@@ -313,7 +309,7 @@ export function registerSceneHandlers(): void {
   // priority + loop are mirrored onto the live track so they take effect without
   // a rebuild; release/protect/flash are read by recallScene / the banks UI.
 
-  ipcMain.handle('lumox:scenes:setPriority', (_e, { id, priority }) => {
+  handle('lumox:scenes:setPriority', (_e, { id, priority }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     if (priority === 'low' || priority === 'normal' || priority === 'high') s.priority = priority;
@@ -321,7 +317,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setLoop', (_e, { id, mode, count }) => {
+  handle('lumox:scenes:setLoop', (_e, { id, mode, count }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     if (mode === 'always' || mode === 'count') s.loop.mode = mode;
@@ -331,7 +327,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setJumpTo', (_e, { id, jumpTo }) => {
+  handle('lumox:scenes:setJumpTo', (_e, { id, jumpTo }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     if (jumpTo == null) s.jumpTo = null;
@@ -340,30 +336,30 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setReleaseAtEnd', (_e, { id, on }) => {
+  handle('lumox:scenes:setReleaseAtEnd', (_e, { id, on }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     s.releaseAtEnd = !!on;
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setReleaseMode', (_e, { id, mode, banks: bankIds }) => {
+  handle('lumox:scenes:setReleaseMode', (_e, { id, mode, banks: bankIds }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
-    if (SCOPES.includes(mode)) s.releaseMode = mode;
+    if (isOneOf(RELEASE_SCOPES, mode)) s.releaseMode = mode;
     if (Array.isArray(bankIds)) s.releaseBanks = bankIds.filter((x: unknown): x is string => typeof x === 'string');
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setProtect', (_e, { id, mode, banks: bankIds }) => {
+  handle('lumox:scenes:setProtect', (_e, { id, mode, banks: bankIds }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
-    if (SCOPES.includes(mode)) s.protectFromRelease = mode;
+    if (isOneOf(RELEASE_SCOPES, mode)) s.protectFromRelease = mode;
     if (Array.isArray(bankIds)) s.protectBanks = bankIds.filter((x: unknown): x is string => typeof x === 'string');
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setFlash', (_e, { id, on }) => {
+  handle('lumox:scenes:setFlash', (_e, { id, on }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     s.flash = !!on;
@@ -375,15 +371,15 @@ export function registerSceneHandlers(): void {
   // and kind-specific config. Each rebuilds the running track so the change is
   // heard live; returns the updated scene DTO.
 
-  ipcMain.handle('lumox:scenes:addLayer', (_e, { id, kind }) => {
+  handle('lumox:scenes:addLayer', (_e, { id, kind }) => {
     const s = show.scenes.get(id);
-    if (!s || !FX_KINDS.includes(kind)) return null;
+    if (!s || !isOneOf(FX_KINDS, kind)) return null;
     const layer = s.addLayer(kind);
     rebuildSceneTrack(s);
     return { scene: sceneJSON(s), layerId: layer.id };
   });
 
-  ipcMain.handle('lumox:scenes:removeLayer', (_e, { id, layerId }) => {
+  handle('lumox:scenes:removeLayer', (_e, { id, layerId }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     s.removeLayer(layerId);
@@ -391,7 +387,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:moveLayer', (_e, { id, layerId, delta }) => {
+  handle('lumox:scenes:moveLayer', (_e, { id, layerId, delta }) => {
     const s = show.scenes.get(id);
     if (!s) return null;
     s.moveLayer(layerId, delta < 0 ? -1 : 1);
@@ -399,7 +395,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setLayerEnabled', (_e, { id, layerId, enabled }) => {
+  handle('lumox:scenes:setLayerEnabled', (_e, { id, layerId, enabled }) => {
     const s = show.scenes.get(id);
     const L = s?.getLayer(layerId);
     if (!s || !L) return null;
@@ -408,7 +404,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setLayerTarget', (_e, { id, layerId, mode, groupId }) => {
+  handle('lumox:scenes:setLayerTarget', (_e, { id, layerId, mode, groupId }) => {
     const s = show.scenes.get(id);
     const L = s?.getLayer(layerId);
     if (!s || !L) return null;
@@ -419,16 +415,16 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setLayerOrder', (_e, { id, layerId, order }) => {
+  handle('lumox:scenes:setLayerOrder', (_e, { id, layerId, order }) => {
     const s = show.scenes.get(id);
     const L = s?.getLayer(layerId);
     if (!s || !L) return null;
-    if (FX_ORDERS.includes(order)) L.order = order;
+    if (isOneOf(FX_ORDERS, order)) L.order = order;
     rebuildSceneTrack(s);
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setLayerTiming', (_e, { id, layerId, rateMs, speed, driveMode, beatDiv, direction, size, spread }) => {
+  handle('lumox:scenes:setLayerTiming', (_e, { id, layerId, rateMs, speed, driveMode, beatDiv, direction, size, spread }) => {
     const s = show.scenes.get(id);
     const L = s?.getLayer(layerId);
     if (!s || !L) return null;
@@ -443,7 +439,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setLayerConfig', (_e, { id, layerId, ...patch }) => {
+  handle('lumox:scenes:setLayerConfig', (_e, { id, layerId, ...patch }) => {
     const s = show.scenes.get(id);
     const L = s?.getLayer(layerId);
     if (!s || !L) return null;
@@ -458,7 +454,7 @@ export function registerSceneHandlers(): void {
   const layerFeatures = (L: FxLayer): FxFeature[] | null =>
     L.curve?.features ?? L.value?.features ?? L.chaser?.features ?? null;
 
-  ipcMain.handle('lumox:scenes:armFeature', (_e, { id, layerId, attr }) => {
+  handle('lumox:scenes:armFeature', (_e, { id, layerId, attr }) => {
     const s = show.scenes.get(id);
     const feats = s?.getLayer(layerId) ? layerFeatures(s.getLayer(layerId)!) : null;
     if (!s || !feats) return s ? sceneJSON(s) : null;
@@ -469,7 +465,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:unarmFeature', (_e, { id, layerId, attr }) => {
+  handle('lumox:scenes:unarmFeature', (_e, { id, layerId, attr }) => {
     const s = show.scenes.get(id);
     const feats = s?.getLayer(layerId) ? layerFeatures(s.getLayer(layerId)!) : null;
     if (!s || !feats) return s ? sceneJSON(s) : null;
@@ -478,7 +474,7 @@ export function registerSceneHandlers(): void {
     return sceneJSON(s);
   });
 
-  ipcMain.handle('lumox:scenes:setFeatureRange', (_e, { id, layerId, attr, min, max }) => {
+  handle('lumox:scenes:setFeatureRange', (_e, { id, layerId, attr, min, max }) => {
     const s = show.scenes.get(id);
     const feats = s?.getLayer(layerId) ? layerFeatures(s.getLayer(layerId)!) : null;
     const f = feats?.find((x) => x.attr === attr);
@@ -492,12 +488,12 @@ export function registerSceneHandlers(): void {
   // Live FX-rack layer phase — the running playhead for one layer, so the editor
   // preview can lock its dots to the exact point the live FX is at. Null when the
   // scene isn't live (the preview then free-runs its own design-time animation).
-  ipcMain.handle('lumox:scenes:layerPhase', (_e, { id, layerId }) =>
+  handle('lumox:scenes:layerPhase', (_e, { id, layerId }) =>
     engine.scenes.layerPhaseInfo(id, layerId));
 
   // Per-scene transport (runtime playhead) — pause/resume, manual stepping,
   // jump to first/last step. Affects the live track only, not stored state.
-  ipcMain.handle('lumox:scenes:transport', (_e, { id, action }) => {
+  handle('lumox:scenes:transport', (_e, { id, action }) => {
     const m = engine.scenes;
     switch (action) {
       case 'pause':   m.pause(id); break;
@@ -511,7 +507,7 @@ export function registerSceneHandlers(): void {
     return s ? sceneJSON(s) : null;
   });
 
-  ipcMain.handle('lumox:scenes:duplicate', (_e, id) => {
+  handle('lumox:scenes:duplicate', (_e, id) => {
     const src = show.scenes.get(id);
     if (!src) return null;
     const copy = new Scene({
@@ -535,7 +531,7 @@ export function registerSceneHandlers(): void {
   });
 
   // Re-capture the current live output into an existing scene (keeps opacity).
-  ipcMain.handle('lumox:scenes:update', (_e, id) => {
+  handle('lumox:scenes:update', (_e, id) => {
     const s = show.scenes.get(id);
     if (!s) return;
     s.values = Scene.snapshot({ universes: engine.universes.list(), engagedOnly: true }).values;
@@ -546,7 +542,7 @@ export function registerSceneHandlers(): void {
   // only the manually adjusted channels, keeping the scene's other stored values
   // (unlike `update`, which replaces the whole look). Drives the fader editor's
   // "save adjusted live values into the current scene".
-  ipcMain.handle('lumox:scenes:merge', (_e, id) => {
+  handle('lumox:scenes:merge', (_e, id) => {
     const s = show.scenes.get(id);
     if (!s) return;
     const snap = Scene.snapshot({ universes: engine.universes.list(), engagedOnly: true });

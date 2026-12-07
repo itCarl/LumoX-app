@@ -3,7 +3,7 @@
 **Status:** stable
 **Files:** `src/discovery/DiscoveryService.ts`, `src/protocols/artnet.ts`
 (`parsePollReply`), `main/handlers/discovery.ts`, `main/context.ts` (`discovery`
-singleton), `main/index.ts` (`shutdown`), `preload.ts`, `renderer/lumox.d.ts`,
+singleton), `main/index.ts` (`shutdown`), `preload.ts`, `main/ipc-contract.ts`,
 `renderer/views/connection.ts`, `renderer/styles/main.css` (`.cx-disc-*`)
 
 ## What

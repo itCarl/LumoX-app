@@ -3,6 +3,7 @@
 // via getMainWindow().
 
 import { BrowserWindow } from 'electron';
+import { sendTo } from './ipc';
 import path from 'node:path';
 import { midiService } from './services/MidiService';
 
@@ -60,7 +61,7 @@ export function createWindow(): void {
   win.loadFile(path.join(APP_ROOT, 'renderer', 'index.html'));
 
   // Tell the renderer when maximize state flips so it can swap the icon.
-  const sendMax = () => win.webContents.send('win:maximized', win.isMaximized());
+  const sendMax = () => sendTo(win.webContents, 'win:maximized', win.isMaximized());
   win.on('maximize', sendMax);
   win.on('unmaximize', sendMax);
 

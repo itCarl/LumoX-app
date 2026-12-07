@@ -3,35 +3,36 @@
 // per project (ProjectService `devices`). See services/OutputPatchService.ts for
 // the lifecycle.
 
-import { ipcMain } from 'electron';
+import { handle } from '../ipc';
 import { OutputManager } from '../../src/index';
 import type { FrameMode } from '../../src/index';
 import { engine, show } from '../context';
 import { setUniverseOutput, removeUniverseOutput, outputForUniverse } from '../services/OutputPatchService';
 import { outputJSON } from '../serializers';
+import type { DmxProtocol, OutputPatchRowDTO } from '../dto';
 import { markDirty } from '../services/ProjectService';
 import { getSetting } from '../services/SettingsService';
 import { vNum, vUniverseId, vHost } from '../validate';
 
 const FRAME_MODES: FrameMode[] = ['standard', 'full', 'partial'];
 const vFrameMode = (m: unknown): FrameMode => (FRAME_MODES.includes(m as FrameMode) ? (m as FrameMode) : 'standard');
-const vProtocol = (p: unknown): string => (p === 'sacn' ? 'sacn' : 'artnet');
+const vProtocol = (p: unknown): DmxProtocol => (p === 'sacn' ? 'sacn' : 'artnet');
 
 export function registerOutputHandlers(): void {
-  ipcMain.handle('lumox:outputs:available', () => OutputManager.availableTypes());
+  handle('lumox:outputs:available', () => OutputManager.availableTypes());
 
   // Raw output list (low-level status); each per-universe output appears here.
-  ipcMain.handle('lumox:outputs:list', () => engine.outputs.list().map(outputJSON));
+  handle('lumox:outputs:list', () => engine.outputs.list().map(outputJSON));
 
   // The output patch — one entry per universe that has fixtures patched into it
   // (its configured output, or a default-disabled placeholder), with live transmit
   // status. Universes with no fixtures are omitted: the patch follows what's in use.
-  ipcMain.handle('lumox:outputs:patch', () => {
+  handle('lumox:outputs:patch', () => {
     const dProto = getSetting('dmxProtocol');
     const dHost = getSetting('broadcastHost');
     const dRate = getSetting('maxRateHz');
     const used = new Set(show.patch.list().map((f) => f.universeId));
-    return engine.universes.list().filter((u) => used.has(u.id)).map((u) => {
+    return engine.universes.list().filter((u) => used.has(u.id)).map((u): OutputPatchRowDTO => {
       const o = outputForUniverse(u.id);
       if (!o) {
         return {
@@ -41,7 +42,7 @@ export function registerOutputHandlers(): void {
         };
       }
       return {
-        universeId: u.id, universeName: u.name, protocol: o.type,
+        universeId: u.id, universeName: u.name, protocol: vProtocol(o.type),
         host: (o as { host?: string | null }).host ?? '', frameMode: o.frameMode,
         maxRateHz: o.maxRateHz ?? dRate, enabled: o.enabled, isOpen: o.isOpen,
         transmitting: o.enabled && o.isOpen && o.subscribesTo(u.id),
@@ -50,7 +51,7 @@ export function registerOutputHandlers(): void {
   });
 
   // Create / update one universe's output.
-  ipcMain.handle('lumox:outputs:setUniverse', (_e, cfg) => {
+  handle('lumox:outputs:setUniverse', (_e, cfg) => {
     const protocol = vProtocol(cfg?.protocol);
     setUniverseOutput({
       universeId: vUniverseId(cfg?.universeId),
@@ -64,7 +65,7 @@ export function registerOutputHandlers(): void {
   });
 
   // Remove one universe's output (stop transmitting it entirely).
-  ipcMain.handle('lumox:outputs:removeUniverse', (_e, { universeId }) => {
+  handle('lumox:outputs:removeUniverse', (_e, { universeId }) => {
     removeUniverseOutput(vUniverseId(universeId));
     markDirty();
   });

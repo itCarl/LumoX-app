@@ -71,6 +71,11 @@ export interface MidiMonitorMessage { type: 'note' | 'cc'; channel: number; numb
 
 /** Live per-binding feedback the software mirrors (and the device LEDs reflect):
  *  triggers report `active` (lit), ranges report their current `value` (0..1). */
+/** Assign (learn) mode on/off — drives the main-window overlay. */
+export interface MidiAssignMode { active: boolean; }
+/** Learn flow waiting for a hardware control — drives the MIDI-window banner. */
+export interface MidiAwaitingInput { waiting: boolean; label?: string; }
+export type { MidiCapabilities };
 export interface MidiFeedback { id: string; active?: boolean; value?: number; }
 
 const LED_POLL_MS = 400;       // refresh scene-pad LEDs by live state at this cadence

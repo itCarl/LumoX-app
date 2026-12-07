@@ -69,8 +69,8 @@ export class BankManager extends EventEmitter {
   }
 
   /** Append a scene to a bank (falls back to the first bank). */
-  addScene(bankId: string, sceneId: string): void {
-    const b = this.get(bankId) ?? this.banks[0];
+  addScene(bankId: string | undefined, sceneId: string): void {
+    const b = (bankId ? this.get(bankId) : undefined) ?? this.banks[0];
     if (b) b.sceneIds.push(sceneId);
   }
 

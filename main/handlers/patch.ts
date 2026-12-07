@@ -1,7 +1,7 @@
 // Patch IPC — fixtures patched into universes: list / add / move / remove /
 // rename, plus overlap detection.
 
-import { ipcMain } from 'electron';
+import { handle } from '../ipc';
 import { Fixture, Group, sanitizeTransform } from '../../src/index';
 import { engine, show, nextColor, configKey } from '../context';
 import { rebuildFixtureMaps } from '../services/FixtureMaps';
@@ -20,11 +20,11 @@ const ensureOutput = (universeId: number): void =>
   });
 
 export function registerPatchHandlers(): void {
-  ipcMain.handle('lumox:patch:list', () => show.patch.list().map(fixtureJSON));
+  handle('lumox:patch:list', () => show.patch.list().map(fixtureJSON));
 
   // Add `count` fixtures of a definition/mode, packing them consecutively from
   // `startAddress`. Returns the created fixtures (serialized).
-  ipcMain.handle('lumox:patch:add', async (_e, { definitionId, modeId, universeId, startAddress, count = 1, name, index = 1 }) => {
+  handle('lumox:patch:add', async (_e, { definitionId, modeId, universeId, startAddress, count = 1, name, index = 1 }) => {
     vUniverseId(universeId);
     vChannel(startAddress, 'startAddress');
     vInt(count, 'count', 1, 512);
@@ -86,7 +86,7 @@ export function registerPatchHandlers(): void {
   });
 
   // Move a patched fixture to a new start address (drag within the grid).
-  ipcMain.handle('lumox:patch:move', (_e, { id, universeId, startAddress }) => {
+  handle('lumox:patch:move', (_e, { id, universeId, startAddress }) => {
     const fx = show.patch.get(id);
     if (!fx) throw new Error('Unknown fixture');
     const uni = universeId ?? fx.universeId;
@@ -118,7 +118,7 @@ export function registerPatchHandlers(): void {
     return fixtureJSON(fx);
   });
 
-  ipcMain.handle('lumox:patch:remove', (_e, id) => {
+  handle('lumox:patch:remove', (_e, id) => {
     show.patch.remove(id);
     show.groups.purgeFixture(id);
     show.purgeFixtureFromSelections(id);   // and from any saved selection
@@ -130,14 +130,14 @@ export function registerPatchHandlers(): void {
     rebuildFixtureMaps();   // fixture gone — drop its limit + virtual-dimmer targets
   });
 
-  ipcMain.handle('lumox:patch:rename', (_e, { id, name }) => {
+  handle('lumox:patch:rename', (_e, { id, name }) => {
     const fx = show.patch.get(id);
     if (fx) fx.name = name;
   });
 
   // Update a fixture's 2D stage placement (drag / rotate on the STAGE tile).
   // Accepts a partial transform; missing fields keep their current value.
-  ipcMain.handle('lumox:patch:setTransform', (_e, { id, transform }) => {
+  handle('lumox:patch:setTransform', (_e, { id, transform }) => {
     const fx = show.patch.get(id);
     if (!fx) return;
     fx.stageTransform = sanitizeTransform({ ...fx.stageTransform, ...transform });
@@ -147,11 +147,11 @@ export function registerPatchHandlers(): void {
   // never-positioned fixtures on load. It's a derived layout (re-computed
   // identically every load), not a user edit, so it lives on a TRANSIENT channel
   // that does NOT dirty the project — otherwise every fresh boot would be dirty.
-  ipcMain.handle('lumox:patch:placeInitial', (_e, { id, transform }) => {
+  handle('lumox:patch:placeInitial', (_e, { id, transform }) => {
     const fx = show.patch.get(id);
     if (!fx) return;
     fx.stageTransform = sanitizeTransform({ ...fx.stageTransform, ...transform });
   });
 
-  ipcMain.handle('lumox:patch:overlaps', () => show.patch.detectOverlaps());
+  handle('lumox:patch:overlaps', () => show.patch.detectOverlaps());
 }

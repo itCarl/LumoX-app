@@ -44,6 +44,7 @@
 //          faders track movement (`lumox:scenes:monitor`); a recent drag pauses it.
 // Either way writes apply to every selected fixture.
 
+import type { FixtureDTO, ChannelDTO, CapabilityDTO } from '../../main/dto';
 import { bus, EV } from '../lib/bus';
 import { html, mount, raw } from '../lib/dom';
 import { channelIconHtml } from '../lib/channel-icons';
@@ -62,7 +63,7 @@ type SceneValues = Record<number, Record<number, number>>;
 // A rendered fader block: a representative fixture whose channel strips are drawn,
 // plus every fixture the strips' writes apply to (one for 'fixture', all of a
 // channel-config for 'type').
-interface Block { rep: any; fixtures: any[]; label: string }
+interface Block { rep: FixtureDTO; fixtures: FixtureDTO[]; label: string }
 
 // Attribute tabs, in display order. The full fixed set is ALWAYS shown (like a
 // pro console's attribute palette) — selecting a category the current fixtures
@@ -127,7 +128,7 @@ export async function makeFaderEditorTile() {
     colorPickers: new Map<number, ColorPicker>(),  // COLOR view: block index → mounted picker
     selectionIds: [] as string[],           // live ordered selection — the edit target (gates the strips)
     sceneFixtureIds: [] as string[],        // EDIT fallback — the recalled scene's own fixtures (shown when nothing is selected)
-    fixtures: [] as any[],
+    fixtures: [] as FixtureDTO[],
     blocks: [] as Block[],                  // current rendered blocks (event handlers resolve targets by index)
     editScene: null as SceneRef | null,    // scene being edited (EDIT mode)
     sceneValues: {} as SceneValues,         // editScene's sparse stored values
@@ -157,7 +158,7 @@ export async function makeFaderEditorTile() {
   // Settle the EDIT target: keep an explicitly-recalled scene, else the current
   // one while it stays active, else the first active scene (or none).
   async function resolveEditScene(preferred?: SceneRef | null) {
-    const list: any[] = await lumox.scenes.list().catch(() => []);
+    const list = await lumox.scenes.list().catch(() => []);
     if (preferred && list.some((s) => s.id === preferred.id)) {
       state.editScene = preferred;
     } else if (!state.editScene || !list.some((s) => s.id === state.editScene!.id && s.active)) {
@@ -190,15 +191,15 @@ export async function makeFaderEditorTile() {
   // The edit target resolved to fixture DTOs, in order. Stale ids (pruned by a
   // patch change) drop out, so the strips always match the patch.
   function selectionFixtures() {
-    const byId = new Map<string, any>(state.fixtures.map((f) => [f.id, f]));
-    return targetIds().map((id) => byId.get(id)).filter(Boolean);
+    const byId = new Map<string, FixtureDTO>(state.fixtures.map((f) => [f.id, f]));
+    return targetIds().map((id) => byId.get(id)).filter((f): f is FixtureDTO => !!f);
   }
 
   // Split the selected fixtures into the blocks to render: one block per
   // channel-config (writes broadcast to all selected fixtures of that type). A
   // homogeneous selection yields a single block, matching the classic single-strip view.
-  function buildBlocks(fixtures: any[]): Block[] {
-    const byKey = new Map<string, any[]>();
+  function buildBlocks(fixtures: FixtureDTO[]): Block[] {
+    const byKey = new Map<string, FixtureDTO[]>();
     for (const f of fixtures) {
       const k = f.configKey ?? f.id;
       const arr = byKey.get(k);
@@ -211,13 +212,13 @@ export async function makeFaderEditorTile() {
   }
 
   // Channel descriptor for a fixture by 1-based fader index (real or virtual).
-  const chanOf = (f: any, ch: number) => f.channels.find((c: any) => c.index === ch);
+  const chanOf = (f: FixtureDTO, ch: number) => f.channels.find((c: ChannelDTO) => c.index === ch);
   // Universe-absolute address of a channel — explicit for virtual dimmers, else
   // the contiguous `startAddress + index - 1`.
-  const absOf = (f: any, ch: number): number => chanOf(f, ch)?.absAddress ?? (f.startAddress + ch - 1);
+  const absOf = (f: FixtureDTO, ch: number): number => chanOf(f, ch)?.absAddress ?? (f.startAddress + ch - 1);
 
   // ---- per-channel state (engaged + value) for the representative fixture --
-  function cellState(rep: any, ch: number): { on: boolean; v: number } {
+  function cellState(rep: FixtureDTO, ch: number): { on: boolean; v: number } {
     if (state.mode !== 'live') {   // EDIT or BLIND both show/edit the scene's stored values
       const chans = state.sceneValues[rep.universeId];
       const abs = absOf(rep, ch);
@@ -233,7 +234,7 @@ export async function makeFaderEditorTile() {
 
   // ---- writes ------------------------------------------------------------
   // LIVE: write (engage) a value to the given channel on every fixture in the group.
-  function writeLive(fixtures: any[], ch: number, value: number) {
+  function writeLive(fixtures: FixtureDTO[], ch: number, value: number) {
     for (const f of fixtures) {
       state.values.set(`${f.id}:${ch}`, value);
       lumox.fixtures.setChannel(f.id, ch, value, chanOf(f, ch)?.absAddress);
@@ -242,7 +243,7 @@ export async function makeFaderEditorTile() {
 
   // LIVE: release (disengage) the given channel on every fixture in the group, so
   // it is dropped from the programmer and won't be captured by a Store.
-  function releaseLive(fixtures: any[], ch: number) {
+  function releaseLive(fixtures: FixtureDTO[], ch: number) {
     for (const f of fixtures) {
       state.values.delete(`${f.id}:${ch}`);
       lumox.fixtures.releaseChannel(f.id, ch, chanOf(f, ch)?.absAddress);
@@ -252,7 +253,7 @@ export async function makeFaderEditorTile() {
   // EDIT: set (number) or clear (null) the channel in the edit scene across the
   // group. Mirror the representative fixture into the local cache for an instant
   // redraw; main holds the authoritative values for every fixture.
-  function writeScene(fixtures: any[], ch: number, value: number | null) {
+  function writeScene(fixtures: FixtureDTO[], ch: number, value: number | null) {
     const id = state.editScene?.id;
     if (!id) return;
     // BLIND writes the stored value only — main skips the live-track mirror, so the
@@ -267,21 +268,21 @@ export async function makeFaderEditorTile() {
   }
 
   // engage (or, in LIVE, just remember) the channel and write its value
-  function engage(fixtures: any[], ch: number, value: number) {
+  function engage(fixtures: FixtureDTO[], ch: number, value: number) {
     if (state.mode !== 'live') writeScene(fixtures, ch, value);   // EDIT + BLIND target the scene
     else { state.active.add(`${fixtures[0].id}:${ch}`); writeLive(fixtures, ch, value); }
   }
 
   // ---- quick beam ops (act on the current target fixtures) ---------------
-  const isIntensity = (c: any): boolean => c.group === 'intensity';
-  const isPan = (c: any): boolean => c.typeId === 'pan' || c.typeId === 'tilt';
-  const isPanFine = (c: any): boolean => c.typeId === 'pan-fine' || c.typeId === 'tilt-fine';
+  const isIntensity = (c: ChannelDTO): boolean => c.group === 'intensity';
+  const isPan = (c: ChannelDTO): boolean => c.typeId === 'pan' || c.typeId === 'tilt';
+  const isPanFine = (c: ChannelDTO): boolean => c.typeId === 'pan-fine' || c.typeId === 'tilt-fine';
   // Off/On drive intensity; Center homes pan/tilt (coarse 128, fine 0); Reset releases
   // every channel. Each respects the active mode (scene write in EDIT/BLIND, programmer in LIVE).
   function quickOp(kind: 'on' | 'off' | 'center' | 'reset') {
     const fixtures = selectionFixtures();
     if (!fixtures.length) return;
-    const release = (f: any, ch: number) => {
+    const release = (f: FixtureDTO, ch: number) => {
       if (state.mode === 'live') { state.active.delete(`${f.id}:${ch}`); releaseLive([f], ch); }
       else writeScene([f], ch, null);
     };
@@ -306,7 +307,7 @@ export async function makeFaderEditorTile() {
   }
   // One fader strip (index · value/OFF above; swatch left of the full-height
   // vertical fader; engage dot at the bottom).
-  function faderCol(rep: any, c: any) {
+  function faderCol(rep: FixtureDTO, c: ChannelDTO) {
     const { on, v } = cellState(rep, c.index);
     const tint = c.color ? `--cc:${c.color};` : '';
     // Virtual dimmers rest at full and always output, so they read live (their
@@ -316,7 +317,7 @@ export async function makeFaderEditorTile() {
     // chips beside the fader (gobos as a 2-column thumbnail grid, see below). The
     // active range annotates the strip: its label as the readout, and — for a
     // drawn gobo — its shape as the icon.
-    const caps: any[] = Array.isArray(c.caps) ? c.caps : [];
+    const caps: CapabilityDTO[] = Array.isArray(c.caps) ? c.caps : [];
     const cur = capAt(caps, v);
     const goboMarkup = lit && cur?.pattern ? goboSvg(cur.pattern, 18) : '';
     // A strip whose presets carry drawn gobo icons lays them out as a 2-column
@@ -349,14 +350,14 @@ export async function makeFaderEditorTile() {
   }
 
   // The profile range that contains a value (its named preset), or null.
-  const capAt = (caps: any[], v: number) =>
+  const capAt = (caps: CapabilityDTO[], v: number) =>
     caps.find((cap) => v >= cap.min && v <= cap.max) ?? null;
 
   // Preset chips beside a channel's fader — one per profile range. A colour cap
   // shows its swatch, a drawn gobo its thumbnail, anything else a small label.
   // Clicking a chip engages the channel and snaps it to that range's mid value
   // (`data-v`); the active range's chip is highlighted.
-  function presetChips(caps: any[], v: number) {
+  function presetChips(caps: CapabilityDTO[], v: number) {
     return caps.map((cap) => {
       const active = v >= cap.min && v <= cap.max;
       const mid = Math.round((cap.min + cap.max) / 2);
@@ -373,7 +374,7 @@ export async function makeFaderEditorTile() {
   // Per-cluster virtual-dimmer drawer: a slim toggle right after the cluster's
   // RGB faders that reveals just that cluster's dimmer (FADER view only — the
   // DIMMER category shows the virtual dimmers as plain strips instead).
-  function clusterDim(rep: any, vc: any) {
+  function clusterDim(rep: FixtureDTO, vc: ChannelDTO) {
     const open = state.vdimOpen.has(vc.index);
     return html`
       <div class="fe-vdim${open ? ' open' : ''}">
@@ -388,47 +389,48 @@ export async function makeFaderEditorTile() {
   // plain strips (virtual dimmers included — they carry the intensity group). The
   // FADER tab shows every real channel in order, each RGB cluster (on an RGB-only
   // fixture) followed by its own collapsed dimmer drawer.
-  function fadersFor(rep: any) {
+  function fadersFor(rep: FixtureDTO) {
     const chans = rep.channels;
     if (!chans.length) return html`<div class="muted pad">No channels.</div>`;
 
     if (state.attr !== 'all') {
-      const inCat = chans.filter((c: any) => c.group === state.attr);
+      const inCat = chans.filter((c: ChannelDTO) => c.group === state.attr);
       // COLOR view leads with a colour picker (RGB fixtures only) that drives the
       // red/green/blue strips; mounted post-render into this host.
       const pick = state.attr === 'color' && colorPrimaries(rep)
         ? html`<div class="fe-color-pick"></div>` : '';
-      return html`<div class="fe-row">${pick}${inCat.map((c: any) => faderCol(rep, c))}</div>`;
+      return html`<div class="fe-row">${pick}${inCat.map((c: ChannelDTO) => faderCol(rep, c))}</div>`;
     }
 
-    const real = chans.filter((c: any) => !c.isVirtual);
-    const virtual = chans.filter((c: any) => c.isVirtual);
-    const byAfter = new Map<number, any>(virtual.map((c: any) => [c.afterIndex, c]));
-    const orphans = virtual.filter((c: any) => !real.some((r: any) => r.index === c.afterIndex));
+    const real = chans.filter((c: ChannelDTO) => !c.isVirtual);
+    const virtual = chans.filter((c: ChannelDTO) => c.isVirtual);
+    const byAfter = new Map<number | undefined, ChannelDTO>(virtual.map((c: ChannelDTO) => [c.afterIndex, c]));
+    const orphans = virtual.filter((c: ChannelDTO) => !real.some((r: ChannelDTO) => r.index === c.afterIndex));
     return html`
       <div class="fe-row">
-        ${real.map((c: any) => {
+        ${real.map((c: ChannelDTO) => {
           const vc = byAfter.get(c.index);
           return html`${faderCol(rep, c)}${vc ? clusterDim(rep, vc) : ''}`;
         })}
-        ${orphans.map((vc: any) => clusterDim(rep, vc))}
+        ${orphans.map((vc: ChannelDTO) => clusterDim(rep, vc))}
       </div>`;
   }
 
   // ---- COLOR picker ------------------------------------------------------
   // The block's red/green/blue channels, mapped to colour components — or null
   // when the fixture isn't a full RGB mixer (then no picker, just the strips).
-  function colorPrimaries(rep: any): Array<{ ch: number; comp: 'r' | 'g' | 'b' }> | null {
-    const prim = rep.channels
-      .filter((c: any) => RGB_PRIMARY[c.typeId])
-      .map((c: any) => ({ ch: c.index, comp: RGB_PRIMARY[c.typeId] }));
-    const comps = new Set(prim.map((p: any) => p.comp));
+  function colorPrimaries(rep: FixtureDTO): Array<{ ch: number; comp: 'r' | 'g' | 'b' }> | null {
+    const prim = rep.channels.flatMap((c: ChannelDTO) => {
+      const comp = c.typeId ? RGB_PRIMARY[c.typeId] : undefined;
+      return comp ? [{ ch: c.index, comp }] : [];
+    });
+    const comps = new Set(prim.map((p) => p.comp));
     return comps.has('r') && comps.has('g') && comps.has('b') ? prim : null;
   }
 
   // Current colour of a block's rep, read back from its R/G/B strip values.
-  function currentRgb(rep: any, prim: Array<{ ch: number; comp: string }>) {
-    const rgb: any = { r: 0, g: 0, b: 0 };
+  function currentRgb(rep: FixtureDTO, prim: Array<{ ch: number; comp: 'r' | 'g' | 'b' }>) {
+    const rgb = { r: 0, g: 0, b: 0 };
     for (const { ch, comp } of prim) rgb[comp] = Math.round(cellState(rep, ch).v);
     return rgb;
   }
@@ -441,7 +443,7 @@ export async function makeFaderEditorTile() {
     if (!block || !prim) return;
     const blk = cols.el.querySelector<HTMLElement>(`.fe-block[data-block="${i}"]`);
     for (const { ch, comp } of prim) {
-      const v = Math.round((rgb as any)[comp]);
+      const v = Math.round(rgb[comp]);
       engage(block.fixtures, ch, v);
       if (blk) paintColumn(blk, ch, v);
     }
@@ -558,7 +560,7 @@ export async function makeFaderEditorTile() {
     // and their labels vanish, not just the strips). Keep each block's original
     // index — event handlers resolve fixtures by `data-block` against state.blocks.
     const hasAttr = (b: Block) =>
-      state.attr === 'all' || b.rep.channels.some((c: any) => c.group === state.attr);
+      state.attr === 'all' || b.rep.channels.some((c: ChannelDTO) => c.group === state.attr);
     const shown = blocks.map((b, i) => [b, i] as const).filter(([b]) => hasAttr(b));
     const single = shown.length === 1;
 
@@ -626,7 +628,7 @@ export async function makeFaderEditorTile() {
 
   // Resolve the fixtures a strip writes to from its enclosing block (falls back to
   // the whole selection if, somehow, the strip is outside a block).
-  function blockFixtures(el: HTMLElement): any[] {
+  function blockFixtures(el: HTMLElement): FixtureDTO[] {
     const blk = el.closest('.fe-block') as HTMLElement | null;
     const i = blk ? Number(blk.dataset.block) : -1;
     return state.blocks[i]?.fixtures ?? selectionFixtures();

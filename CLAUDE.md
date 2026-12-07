@@ -100,8 +100,9 @@ truth for shipped behaviour). For what's left to build, start at the backlog sum
   `src/index.ts`, not deep paths. Main + preload are emitted as CJS.
 - **Comments**: write the minimum necessary — prefer clear names and structure;
   comment only the non-obvious. Full conventions: [conventions.md](docs/knowledge-base/conventions.md).
-- **IPC**: channels namespaced `lumox:<area>:<action>`, one handler module per
-  area in `main/handlers/`. Recipe: [app.md](docs/knowledge-base/app.md).
+- **IPC**: channels namespaced `lumox:<area>:<action>`, declared once in the typed
+  contract `main/ipc-contract.ts`; one handler module per area in `main/handlers/`.
+  Recipe: [app.md](docs/knowledge-base/app.md).
 - **Language**: everything in English (code, comments, UI, docs).
 - **No competitor names**: never name other lighting-control software anywhere
   (UI, docs, comments, commits) — describe capabilities generically. See

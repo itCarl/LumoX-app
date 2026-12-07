@@ -50,9 +50,12 @@ export {
 export type {
   SceneType, SceneValues, ChaseStep,
   ColorFxConfig, MoveFxConfig, CurveFxConfig, ChaserFxConfig, ValueFxConfig, FxFeature,
-  MoveShape, CurveWave,
+  MoveShape, CurveWave, MatrixPattern, ScenePriority, ReleaseScope,
   FxKind, FxTargetSel, FxOrder, FxLayer, TrackLayer, MixerTrack,
 } from './show/Scene';
+export {
+  SCENE_TYPES, MOVE_SHAPES, CURVE_WAVES, FX_KINDS, MATRIX_PATTERNS, FX_ORDERS, SCENE_PRIORITIES, RELEASE_SCOPES, isOneOf,
+} from './show/sceneEnums';
 export { Group } from './show/Group';
 export { GroupManager } from './show/GroupManager';
 export { BankManager } from './show/BankManager';

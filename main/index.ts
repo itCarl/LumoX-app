@@ -60,7 +60,7 @@ setLogLevel('info');
 // Hold reference globally so dev tools can poke at it. Dev builds only —
 // don't leak engine internals into the global scope in production.
 if (process.env.NODE_ENV === 'development') {
-  globalThis.lumox = { engine, show };
+  (globalThis as typeof globalThis & { lumox?: unknown }).lumox = { engine, show };
 }
 
 registerHandlers();

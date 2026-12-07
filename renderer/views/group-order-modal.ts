@@ -4,6 +4,7 @@
 // order (see docs/knowledge-base/selection.md). Persists via
 // `lumox.groups.setFixtures(id, orderedIds)`, which re-fans live FX immediately.
 
+import type { FixtureDTO, GroupDTO } from '../../main/dto';
 import { bus, EV } from '../lib/bus';
 import { node, html } from '../lib/dom';
 import { esc } from '../lib/html';
@@ -24,13 +25,13 @@ export function openGroupOrderModal(groupId: string, groupName: string): void {
 export async function buildGroupOrderBody(groupId: string): Promise<HTMLElement> {
   const body = node(html`<div class="ord-panel"></div>`);
 
-  let fixtures: any[] = [];
-  let group: any = null;
+  let fixtures: FixtureDTO[] = [];
+  let group: GroupDTO | null = null;
   try {
     const [all, groups] = await Promise.all([lumox.patch.list(), lumox.groups.list()]);
-    group = groups.find((g: any) => g.id === groupId);
-    const byId = new Map(all.map((f: any) => [f.id, f]));
-    fixtures = (group?.fixtureIds ?? []).map((id: string) => byId.get(id)).filter(Boolean);
+    group = groups.find((g) => g.id === groupId) ?? null;
+    const byId = new Map(all.map((f) => [f.id, f]));
+    fixtures = (group?.fixtureIds ?? []).map((id: string) => byId.get(id)).filter((f): f is FixtureDTO => !!f);
   } catch { return body; }
   if (!group) return body;
 

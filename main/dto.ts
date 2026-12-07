@@ -3,6 +3,8 @@
 // consumes; the mappers live in `serializers.ts`. Keeping the shapes here (one
 // place) makes the boundary explicit and lets both sides share the types.
 
+import type { FxKind, FxOrder, CurveWave, MatrixPattern, FxTargetSel, ReleaseScope, ScenePriority, FrameMode } from '../src/index';
+
 export interface ModeDTO {
   id: string;
   name: string;
@@ -119,21 +121,16 @@ export interface SelectionDTO {
   fixtureIds: string[];
 }
 
-export type FxKindDTO = 'color' | 'move' | 'curve' | 'chaser' | 'value' | 'matrix';
 /** One armed feature of a value-driving FX layer: attribute + output window. */
 export interface FxFeatureDTO { attr: string; min: number; max: number; }
-export type FxOrderDTO = 'patch' | 'reverse' | 'mirror' | 'random' | 'row' | 'column' | 'diagonal';
-export type FxWaveDTO = 'sine' | 'triangle' | 'sawtooth' | 'square' | 'random';
-export type MatrixPatternDTO = 'wipe' | 'radial' | 'plasma';
-export type FxTargetSelDTO = { mode: 'all' } | { mode: 'group'; groupId: string } | { mode: 'selection' };
 
 /** One effect layer in a scene's FX rack. The config matching `kind` is set. */
 export interface FxLayerDTO {
   id: string;
-  kind: FxKindDTO;
+  kind: FxKind;
   enabled: boolean;
-  target: FxTargetSelDTO;
-  order: FxOrderDTO;
+  target: FxTargetSel;
+  order: FxOrder;
   rateMs: number;
   speed: number;
   driveMode: 'off' | 'bpm';
@@ -148,10 +145,10 @@ export interface FxLayerDTO {
   beamFixtureIds: string[];
   color?: { palette: string[]; grayscale: boolean; colorWidth: number; angle: number; saturation: number; fade: number; randomize: boolean };
   move?: { shape: 'circle' | 'figure8' | 'line' | 'square'; symmetry: boolean; sizeX: number; sizeY: number; centerX: number; centerY: number; phaseShape: number };
-  curve?: { waveform: FxWaveDTO; duty: number; invert: boolean; features: FxFeatureDTO[] };
+  curve?: { waveform: CurveWave; duty: number; invert: boolean; features: FxFeatureDTO[] };
   chaser?: { litCount: number; gap: number; fade: number; features: FxFeatureDTO[] };
-  value?: { waveform: FxWaveDTO; duty: number; invert: boolean; staticValue: number | null; features: FxFeatureDTO[] };
-  matrix?: { pattern: MatrixPatternDTO; palette: string[]; saturation: number; fade: number; angle: number; scale: number };
+  value?: { waveform: CurveWave; duty: number; invert: boolean; staticValue: number | null; features: FxFeatureDTO[] };
+  matrix?: { pattern: MatrixPattern; palette: string[]; saturation: number; fade: number; angle: number; scale: number };
 }
 
 export interface SceneDTO {
@@ -203,7 +200,7 @@ export interface SceneDTO {
   phaseMs: number;
   // ---- Advanced panel ----
   /** blend priority tier (higher overrides lower on shared channels) */
-  priority: 'low' | 'normal' | 'high';
+  priority: ScenePriority;
   /** loop termination — forever, or stop after N cycles */
   loop: { mode: 'always' | 'count'; count: number };
   /** counted-loop end action (null = stop per `releaseAtEnd`) */
@@ -211,10 +208,10 @@ export interface SceneDTO {
   /** at the end of a counted loop: release (true) or pause (false) */
   releaseAtEnd: boolean;
   /** which other scenes this recall releases */
-  releaseMode: 'off' | 'all' | 'bank' | 'outside-bank' | 'specific';
+  releaseMode: ReleaseScope;
   releaseBanks: string[];
   /** which scopes can NOT release this scene */
-  protectFromRelease: 'off' | 'all' | 'bank' | 'outside-bank' | 'specific';
+  protectFromRelease: ReleaseScope;
   protectBanks: string[];
   /** flash button — play while held, release on up */
   flash: boolean;
@@ -244,6 +241,19 @@ export interface OutputDTO {
 }
 
 /** On-disk project file (format version 1). */
+/** One row of the per-universe output patch (Connection tab). */
+export interface OutputPatchRowDTO {
+  universeId: number;
+  universeName: string;
+  protocol: DmxProtocol;
+  host: string;
+  frameMode: FrameMode;
+  maxRateHz: number;
+  enabled: boolean;
+  isOpen: boolean;
+  transmitting: boolean;
+}
+
 export interface ProjectData {
   format: 'lumox-project';
   version: number;
@@ -348,4 +358,30 @@ export interface AppSettings {
   audioInput: string | null;
   /** Number of log-spaced frequency bands the spectrum reader produces (1..32). */
   audioBands: number;
+}
+
+// ---- secondary windows ----
+
+/** Generic dialog window spec (notice / confirmation / text prompt). */
+export type DialogVariant = 'default' | 'primary' | 'danger';
+export interface DialogButton { id: string; label: string; variant?: DialogVariant; }
+export interface DialogSpec {
+  title: string;
+  message: string;
+  detail?: string;        // secondary, dimmed line
+  list?: string[];        // optional bullet list (e.g. missing-fixture lines)
+  input?: { value?: string; placeholder?: string };   // present → render a single text field (a rename/name prompt)
+  buttons: DialogButton[];
+  cancelId: string;       // id returned when the window is dismissed without a choice
+  width?: number;
+  height?: number;
+}
+
+/** Generic panel window spec — what the panel page renders. */
+export interface PanelSpec {
+  kind: 'settings' | 'group-order' | 'create-matrix';
+  title: string;
+  arg?: { groupId?: string };   // group-order: the group whose fixture order is edited
+  width?: number;
+  height?: number;
 }

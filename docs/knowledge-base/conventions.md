@@ -37,8 +37,15 @@ not leave commented-out code.
 - Import from the engine via `src/index.ts`, not deep paths.
 - New output type: subclass `Output`, set static `TYPE`, register with
   `OutputManager.registerType`. New mix behaviour: subclass `MixModule`.
-- IPC channels namespaced `lumox:<area>:<action>`; range-check payloads in
-  `main/validate.ts`. Handler recipe: [app.md](app.md).
+- **Strict TypeScript** (`strict: true`). Avoid `any`; type IPC data with the
+  DTOs in `main/dto.ts`.
+- IPC channels namespaced `lumox:<area>:<action>`, declared once in
+  `main/ipc-contract.ts`; range-check payloads in `main/validate.ts`. Handler
+  recipe: [app.md](app.md).
+- Enum-like value lists (scene types, FX kinds / orders / waves / shapes / matrix
+  patterns, priorities, release scopes) live once as `as const` arrays in
+  `src/show/sceneEnums.ts`; the union types, IPC validation (`isOneOf`) and the
+  renderer pickers all derive from them.
 - The app **has a build step** — esbuild + Tailwind via `build.mjs`.
 
 ## UI copy & help text

@@ -3,7 +3,7 @@
 **Status:** stable
 **Files:** `main/services/SettingsService.ts`, `main/handlers/settings.ts`,
 `renderer/lib/settings.ts`, `renderer/views/settings-modal.ts`,
-`main/dto.ts` (`AppSettings`), `renderer/lumox.d.ts`
+`main/dto.ts` (`AppSettings`), `main/ipc-contract.ts`
 
 ## What
 
@@ -63,7 +63,7 @@ renderer modal ──lumox:settings.update──▶ SettingsService ──settin
 
 ## Adding a setting
 
-1. Add the field to `AppSettings` in `main/dto.ts` **and** `renderer/lumox.d.ts`.
+1. Add the field to `AppSettings` in `main/dto.ts` (the IPC contract and the renderer use it from there).
 2. Add its default + `sanitize()` rule in `SettingsService.ts`.
 3. Add a control to `renderer/views/settings-modal.ts`.
 4. If it has a side effect, subscribe to `settingsEvents` in the owning module and

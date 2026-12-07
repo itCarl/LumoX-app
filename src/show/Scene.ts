@@ -1,4 +1,12 @@
 import { TOTAL_CHANNELS } from '../core/Universe';
+import { SCENE_PRIORITIES, RELEASE_SCOPES, isOneOf } from './sceneEnums';
+import type {
+  SceneType, MoveShape, CurveWave, FxKind, MatrixPattern, FxOrder, ScenePriority, ReleaseScope,
+} from './sceneEnums';
+
+export type {
+  SceneType, MoveShape, CurveWave, FxKind, MatrixPattern, FxOrder, ScenePriority, ReleaseScope,
+} from './sceneEnums';
 
 /** Sparse channel values: { [universeId]: { [channel]: value } } (1-based). */
 export type SceneValues = Record<number, Record<number, number>>;
@@ -19,32 +27,9 @@ export interface ChaseStep {
   waitMs: number;
 }
 
-/**
- * Scene playback type:
- *   static  — a fixed look (the captured `values`)
- *   chase   — steps through `steps` (each a captured look) at `rateMs`
- *   colorfx — palette / rainbow sweep across colour fixtures
- *   movefx  — shape-based pan/tilt path across moving fixtures
- *   curvefx — a waveform modulating intensity across fixtures
- */
-export type SceneType = 'static' | 'chase';
-
-/** MOVE FX path shape. */
-export type MoveShape = 'circle' | 'figure8' | 'line' | 'square';
-/** CURVE / VALUE FX waveform. */
-export type CurveWave = 'sine' | 'triangle' | 'sawtooth' | 'square' | 'random';
-
-/** An effect-layer kind in a scene's FX rack. */
-export type FxKind = 'color' | 'move' | 'curve' | 'chaser' | 'value' | 'matrix';
-/** MATRIX FX spatial pattern — how colour is derived from an emitter's position. */
-export type MatrixPattern = 'wipe' | 'radial' | 'plasma';
 /** Which fixtures a layer sweeps across — the whole rig (patch order), a named
  *  group (membership order), or the live programmer selection (selection order). */
 export type FxTargetSel = { mode: 'all' } | { mode: 'group'; groupId: string } | { mode: 'selection' };
-/** Per-fixture sweep order ('index') — how an effect fans across the selection.
- *  `row`/`column`/`diagonal` are 2D, matrix-aware orders that sweep fixtures by
- *  their stage position (resolved in the app layer from the patch). */
-export type FxOrder = 'patch' | 'reverse' | 'mirror' | 'random' | 'row' | 'column' | 'diagonal';
 
 /** COLOR FX config — empty palette ⇒ full-spectrum rainbow. */
 export interface ColorFxConfig {
@@ -153,17 +138,11 @@ export type SceneStartMode = 'restart' | 'continue' | 'random';
 /** Playback direction for chases / FX sweeps. */
 export type SceneDirection = 'forward' | 'backward' | 'bounce';
 
-/** Blend priority — a higher tier wins over a lower one on shared channels. */
-export type ScenePriority = 'low' | 'normal' | 'high';
 /** Loop termination — run forever, or stop after `count` cycles. */
 export type SceneLoop = { mode: 'always' | 'count'; count: number };
 /** What to trigger when a counted loop finishes (null = nothing). */
 export type SceneJump = { mode: 'next' | 'prev' | 'scene'; sceneId?: string } | null;
-/** Release / protect scope — which scenes a recall releases, or a scene shields against. */
-export type ReleaseScope = 'off' | 'all' | 'bank' | 'outside-bank' | 'specific';
 
-const PRIORITIES: ScenePriority[] = ['low', 'normal', 'high'];
-const SCOPES: ReleaseScope[] = ['off', 'all', 'bank', 'outside-bank', 'specific'];
 const strArr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 function normalizeLoop(l?: SceneLoop): SceneLoop {
   if (l && (l.mode === 'always' || l.mode === 'count')) return { mode: l.mode, count: clampNum(Math.round(l.count ?? 1), 1, 9999, 1) };
@@ -390,13 +369,13 @@ export class Scene {
     this.startMode = startMode === 'continue' || startMode === 'random' ? startMode : 'restart';
     this.direction = direction === 'backward' || direction === 'bounce' ? direction : 'forward';
     this.layers = (layers ?? []).map(normalizeLayer);
-    this.priority = PRIORITIES.includes(priority) ? priority : 'normal';
+    this.priority = isOneOf(SCENE_PRIORITIES, priority) ? priority : 'normal';
     this.loop = normalizeLoop(loop);
     this.jumpTo = normalizeJump(jumpTo);
     this.releaseAtEnd = releaseAtEnd !== false;
-    this.releaseMode = SCOPES.includes(releaseMode) ? releaseMode : 'bank';
+    this.releaseMode = isOneOf(RELEASE_SCOPES, releaseMode) ? releaseMode : 'bank';
     this.releaseBanks = strArr(releaseBanks);
-    this.protectFromRelease = SCOPES.includes(protectFromRelease) ? protectFromRelease : 'off';
+    this.protectFromRelease = isOneOf(RELEASE_SCOPES, protectFromRelease) ? protectFromRelease : 'off';
     this.protectBanks = strArr(protectBanks);
     this.flash = !!flash;
   }

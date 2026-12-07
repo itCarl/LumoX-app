@@ -3,7 +3,8 @@
 // the Electron dialog + fs, and forwards project identity changes (name / path /
 // dirty) to the renderer titlebar.
 
-import { ipcMain, dialog } from 'electron';
+import { dialog } from 'electron';
+import { handle, sendTo } from '../ipc';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { getMainWindow, setCloseGuard } from '../windows';
@@ -86,7 +87,7 @@ function scheduleAutosave(): void {
 
 export function registerProjectHandlers(): void {
   // Push identity changes (dirty flips, renames, save/open) to the titlebar.
-  projectEvents.on('changed', (info) => getMainWindow()?.webContents.send('project:changed', info));
+  projectEvents.on('changed', (info) => sendTo(getMainWindow()?.webContents, 'project:changed', info));
 
   // Guard the window close: prompt Save / Don't Save / Cancel when there are
   // unsaved changes (the window won't close until this resolves).
@@ -98,31 +99,31 @@ export function registerProjectHandlers(): void {
     if (changed.includes('autosaveMinutes')) scheduleAutosave();
   });
 
-  ipcMain.handle('lumox:project:info', () => projectInfo());
+  handle('lumox:project:info', () => projectInfo());
 
   // Pending discrepancy report from the last open (fetched + cleared after the
   // renderer rebuilds, so the popup survives the reload).
-  ipcMain.handle('lumox:project:report', () => takeReport());
+  handle('lumox:project:report', () => takeReport());
 
-  ipcMain.handle('lumox:project:new', () => {
+  handle('lumox:project:new', () => {
     setReport([]);
     newProject();
     resetHistory();
-    getMainWindow()?.webContents.send('project:loaded');
+    sendTo(getMainWindow()?.webContents, 'project:loaded');
     return projectInfo();
   });
 
   // Save to the known path silently; fall back to Save As for an unsaved project.
-  ipcMain.handle('lumox:project:save', async () => {
+  handle('lumox:project:save', async () => {
     const cur = projectInfo();
     if (!cur.path) return saveAs();
     await writeProject(cur.path, cur.name);
     return { saved: true, path: cur.path };
   });
 
-  ipcMain.handle('lumox:project:saveAs', () => saveAs());
+  handle('lumox:project:saveAs', () => saveAs());
 
-  ipcMain.handle('lumox:project:open', async () => {
+  handle('lumox:project:open', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(getMainWindow()!, {
       title: 'Open Project', properties: ['openFile'], filters: FILTERS,
     });
@@ -131,7 +132,7 @@ export function registerProjectHandlers(): void {
     await loadProjectFromPath(filePath);   // validates + restores + records report/identity
     setLastProjectPath(filePath);
     resetHistory();
-    getMainWindow()?.webContents.send('project:loaded');
+    sendTo(getMainWindow()?.webContents, 'project:loaded');
     return { loaded: true, path: filePath };
   });
 }

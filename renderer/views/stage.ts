@@ -19,6 +19,7 @@ import { openMenu, closeMenu, type MenuItem } from '../lib/widgets';
 import { onShortcut } from '../lib/keys';
 import { emitterGrid, emitterLocalPositions, STAGE_SIZE } from '../../src/fixtures/emitterGeometry';
 import { goboSvg, hasGobo } from '../lib/gobo';
+import type { FixtureDTO, ChannelDTO, CapabilityDTO, GroupDTO } from '../../main/dto';
 
 const { lumox } = window;
 const STAGE_W = STAGE_SIZE.width, STAGE_H = STAGE_SIZE.height;   // fixed stage extent (world units)
@@ -157,7 +158,7 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
   const off = () => PAD * zoom;
 
   const state = {
-    fixtures: [] as any[],
+    fixtures: [] as FixtureDTO[],
     highlight: 'all',              // 'all' | groupId — highlights, never filters
     pos: new Map<string, Pos>(),   // fxId → {x,y,rot} in world units
     dim: new Map<string, Dim>(),   // fxId → footprint px {w,h}
@@ -198,7 +199,7 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
   // gap), wrapping after `perRow`; each new row drops below the tallest footprint
   // above it. Tighter than a fixed grid, so small fixtures sit close together.
   const PACK_GAP = 1, PACK_MARGIN = 1;
-  function packLayout(list: any[], perRow: number, rotOf: (f: any) => number): Map<string, Pos> {
+  function packLayout(list: FixtureDTO[], perRow: number, rotOf: (f: FixtureDTO) => number): Map<string, Pos> {
     const out = new Map<string, Pos>();
     let x = PACK_MARGIN, y = PACK_MARGIN, rowH = 0, col = 0;
     for (const f of list) {
@@ -215,7 +216,7 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
   // Place never-positioned fixtures CLUSTERED around the stage centre: pack them
   // into a compact near-square block, then translate it so the block's centre is
   // the stage's centre. One fixture lands dead centre; a batch fans out around it.
-  function centerCluster(list: any[]): Map<string, Pos> {
+  function centerCluster(list: FixtureDTO[]): Map<string, Pos> {
     const packed = packLayout(list, Math.max(1, Math.ceil(Math.sqrt(list.length))), () => 0);
     let maxX = 0, maxY = 0;
     for (const f of list) {
@@ -233,7 +234,7 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
     try { state.saved = await lumox.selections.list(); } catch { state.saved = []; }
     renderSavedPop();
     const placed: string[] = [];
-    const toPlace: any[] = [];
+    const toPlace: FixtureDTO[] = [];
     for (const f of state.fixtures) {
       if (state.pos.has(f.id)) continue;
       const t = f.transform ?? { x: 0, y: 0, rotation: 0 };
@@ -265,10 +266,10 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
   // buffer this reads) and the engine has already scaled the cluster's wire RGB
   // by them, so treating one as a master would double-apply and (worse) read a
   // bogus wire address — which left RGB-only bars/PARs dark or partly lit.
-  function buildPlan(f: any): ColorPlan {
-    const isDimmer = (c: any) => c.isIntensity && !c.isVirtual;
+  function buildPlan(f: FixtureDTO): ColorPlan {
+    const isDimmer = (c: ChannelDTO) => c.isIntensity && !c.isVirtual;
     const abs = (i: number) => f.startAddress + i - 1;
-    const chans = f.channels as any[];
+    const chans = f.channels;
     const intensAll = chans.filter(isDimmer).map((c) => c.index);
     const fixtureMaster = intensAll.length ? abs(intensAll[0]) : 0;   // off-tint + fallback dimmer
     const cells: ({ r: number; g: number; b: number; m: number } | null)[] = [];
@@ -298,15 +299,15 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
     }
     // Gobo wheel: the first channel whose presets carry a drawn pattern (an "Open"
     // slot has a null pattern, so a channel with ANY drawn slot is the gobo wheel).
-    const goboChan = chans.find((c) => Array.isArray(c.caps) && c.caps.some((cap: any) => typeof cap.pattern === 'string'));
-    const gobo: GoboPlan | null = goboChan ? { addr: abs(goboChan.index), caps: goboChan.caps } : null;
+    const goboChan = chans.find((c) => Array.isArray(c.caps) && c.caps.some((cap: CapabilityDTO) => typeof cap.pattern === 'string'));
+    const gobo: GoboPlan | null = goboChan ? { addr: abs(goboChan.index), caps: goboChan.caps ?? [] } : null;
     // Colour wheel: the channel whose presets carry colour swatches (a colour-wheel
     // fixture has no RGB channels, so without this its emitter would only ever show
     // the group tint). Only used to paint cells that have no RGB source of their own.
-    const wheelChan = chans.find((c) => Array.isArray(c.caps) && c.caps.some((cap: any) => typeof cap.color === 'string'));
+    const wheelChan = chans.find((c) => Array.isArray(c.caps) && c.caps.some((cap: CapabilityDTO) => typeof cap.color === 'string'));
     let wheel: ColorWheelPlan | null = null;
     if (wheelChan) {
-      const stops = (wheelChan.caps as any[])
+      const stops = (wheelChan.caps ?? [])
         .map((cap) => { const rgb = typeof cap.color === 'string' ? parseHex(cap.color) : null; return rgb ? { min: cap.min, max: cap.max, r: rgb[0], g: rgb[1], b: rgb[2] } : null; })
         .filter(Boolean) as WheelStop[];
       if (stops.length) wheel = { addr: abs(wheelChan.index), stops };
@@ -459,7 +460,7 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
   }
   // Fixtures in reading order (top-to-bottom rows, then left-to-right) — the basis
   // for the every-Nth and shift helpers (which work by 2D position, not index).
-  function byPosition(): any[] {
+  function byPosition(): FixtureDTO[] {
     return [...shown()].sort((a, b) => {
       const pa = state.pos.get(a.id), pb = state.pos.get(b.id);
       if (!pa || !pb) return 0;
@@ -710,7 +711,7 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
     const by = new Map(shown().map((f) => [f.id, f] as const));
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const [sid, o] of origin) {
-      const g = emitterGrid(by.get(sid) ?? { emitters: 1, emitterLayout: null } as any);
+      const g = emitterGrid(by.get(sid) ?? { emitters: 1, emitterLayout: null });
       minX = Math.min(minX, o.x); minY = Math.min(minY, o.y);
       maxX = Math.max(maxX, o.x + g.width); maxY = Math.max(maxY, o.y + g.height);
     }
@@ -1056,12 +1057,12 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
   function distribute(axis: string) {
     const ps = selPos();
     if (ps.length < 3) return;
-    const key = axis === 'h' ? 'x' : 'y';
-    ps.sort((a, b) => (a as any)[key] - (b as any)[key]);
-    const lo = (ps[0] as any)[key], hi = (ps[ps.length - 1] as any)[key];
+    const key: 'x' | 'y' = axis === 'h' ? 'x' : 'y';
+    ps.sort((a, b) => a[key] - b[key]);
+    const lo = ps[0][key], hi = ps[ps.length - 1][key];
     const step = (hi - lo) / (ps.length - 1);
     ps.forEach((p, i) => {
-      const np = { ...state.pos.get(p.id) } as any;
+      const np = { ...state.pos.get(p.id) } as Pos;
       np[key] = lo + step * i;
       state.pos.set(p.id, np);
     });
@@ -1080,10 +1081,10 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
 
   // The list an arrange/shape acts on, in SELECTION order when there is one (so the
   // shape follows the user's index order), else every fixture in position order.
-  function arrangeList(): any[] {
+  function arrangeList(): FixtureDTO[] {
     if (!state.selected.size) return shown();
     const by = new Map(shown().map((f) => [f.id, f] as const));
-    return [...state.selected].map((id) => by.get(id)).filter(Boolean) as any[];
+    return [...state.selected].map((id) => by.get(id)).filter((f): f is FixtureDTO => !!f);
   }
 
   // Lay the list out as a single row, packed by real footprint (+1-cell gap), in order.
@@ -1183,19 +1184,19 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
     const fixtureIds = [...state.selected];
     if (!fixtureIds.length || !sharedConfigKey()) return;
     try { await lumox.groups.add({ fixtureIds }); }
-    catch (err: any) { console.error('[stage] new group failed:', err.message); return; }
+    catch (err) { console.error('[stage] new group failed:', (err as Error).message); return; }
     bus.emit(EV.GROUPS_CHANGED); bus.emit(EV.PATCH_CHANGED);
   }
-  async function addToGroup(g: any) {
+  async function addToGroup(g: GroupDTO) {
     const next = [...new Set([...g.fixtureIds, ...state.selected])];
     try { await lumox.groups.setFixtures(g.id, next); }
-    catch (err: any) { console.error('[stage] add to group failed:', err.message); return; }
+    catch (err) { console.error('[stage] add to group failed:', (err as Error).message); return; }
     bus.emit(EV.GROUPS_CHANGED); bus.emit(EV.PATCH_CHANGED);
   }
-  async function removeFromGroup(g: any) {
+  async function removeFromGroup(g: GroupDTO) {
     const next = g.fixtureIds.filter((id: string) => !state.selected.has(id));
     try { await lumox.groups.setFixtures(g.id, next); }
-    catch (err: any) { console.error('[stage] remove from group failed:', err.message); return; }
+    catch (err) { console.error('[stage] remove from group failed:', (err as Error).message); return; }
     bus.emit(EV.GROUPS_CHANGED); bus.emit(EV.PATCH_CHANGED);
   }
   // Save the live selection (in order) as a named selection in the right rail,
@@ -1210,7 +1211,7 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
   // ---- right-click context menu (rail ops + grouping, at the cursor) -----
   // Reuses the shared menu widget (headers, dividers, disabled, danger); a
   // right-click on an unselected fixture selects it first so the ops have a target.
-  function showAddToGroupMenu(at: MouseEvent, eligible: any[]) {
+  function showAddToGroupMenu(at: MouseEvent, eligible: GroupDTO[]) {
     openMenu([
       { sub: 'Add selection to' },
       ...eligible.map((g) => ({ label: g.name, dot: g.color, onClick: () => addToGroup(g) })),
@@ -1226,7 +1227,7 @@ export async function makeStageTile(): Promise<{ tile: HTMLElement; refresh: () 
     }
     const has = state.selected.size > 0;
     const cfg = sharedConfigKey();
-    let groups: any[] = [];
+    let groups: GroupDTO[] = [];
     try { groups = await lumox.groups.list(); } catch { /* ignore */ }
     const eligible = cfg ? groups.filter((g) => g.configKey === cfg) : [];
     const active = activeGroup.peek();

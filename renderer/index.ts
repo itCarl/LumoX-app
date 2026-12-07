@@ -20,7 +20,7 @@ import { initMidiAssign } from './lib/midiassign';
 import { isEditable } from './lib/keys';
 import { bus, EV } from './lib/bus';
 import { audioEngine, type Unsubscribe } from './lib/audio-engine';
-import type { TransportStatus, TempoSource } from './lumox.d';
+import type { TransportStatus, TempoSource } from '../main/dto';
 
 const { lumox } = window;
 
