@@ -60,6 +60,7 @@ banks, palettes, transport, settings, project), channels namespaced
 | `main/services/Transport.ts` | master tempo (BPM) for beat-synced scenes; persisted top-level in the project |
 | `main/services/MidiService.ts` | MIDI control surface — APC Mini MK2 ports, click-to-assign learn, binding dispatch + LED feedback ([midi.md](midi.md)) |
 | `main/validate.ts` | Range-checks IPC payloads (channel/universe/host) |
+| `main/validateFxLayer.ts` | Applies a renderer FX-layer config patch per kind — enum checks against the shared value lists, clamped numbers, cleaned hex palettes (unit-tested in `test/main/`) |
 | `main/dto.ts`, `serializers.ts`, `windows.ts` | DTOs (incl. dialog / panel specs), (de)serialization, window factory |
 | `main/context.ts` | **Leaf** — the single `engine` / `show` / `banks` / `discovery` instances + tiny pure helpers (group colour, fixture-config identity). Holds no orchestration; the show-domain services above import these singletons one-directionally |
 | `preload.ts` | contextBridge → `window.lumox.*` (built to `dist/preload.cjs`). Calls the contract through typed `invoke` / `on`; exports `LumoxApi = typeof api`, which `renderer/lumox.d.ts` puts on `Window` |

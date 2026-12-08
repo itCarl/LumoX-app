@@ -86,12 +86,15 @@ export class ApcMiniMk2 extends MidiController {
   shift: boolean;
   _padBindings: Map<number, PadBinding>;
   _lastFaderValue: Map<number, number>;
+  /** group id → per-fixture intensities saved while its track flash is held */
+  _flashSaved: Map<string, number[]>;
 
   constructor(opts: MidiControllerOptions) {
     super(opts);
     this.shift = false;
     this._padBindings = new Map();      // note → { press, release, color }
     this._lastFaderValue = new Map();   // cc → last raw value
+    this._flashSaved = new Map();
   }
 
   /** Bind a custom action to a pad. `color` lights the pad. */
@@ -214,17 +217,17 @@ export class ApcMiniMk2 extends MidiController {
     // Flash-to-100% on a group while held — release restores
     const g = this._groupByIndex(i);
     if (!g || !this.patch) return;
-    (g as any)._mk2Saved = g.fixtures(this.patch).map((fx) => fx.get('intensity'));
+    this._flashSaved.set(g.id, g.fixtures(this.patch).map((fx) => fx.get('intensity')));
     g.setIntensity(this.patch, 255);
     g.apply(this.patch, this.engine.universes);
   }
   _onTrackRelease(i: number): void {
     const g = this._groupByIndex(i);
-    if (!g || !this.patch || !(g as any)._mk2Saved) return;
-    const saved = (g as any)._mk2Saved as number[];
+    const saved = g ? this._flashSaved.get(g.id) : undefined;
+    if (!g || !this.patch || !saved) return;
     g.fixtures(this.patch).forEach((fx, k) => fx.set('intensity', saved[k] ?? 0));
     g.apply(this.patch, this.engine.universes);
-    (g as any)._mk2Saved = null;
+    this._flashSaved.delete(g.id);
   }
 
   // ---- LED helpers ----------------------------------------------------
