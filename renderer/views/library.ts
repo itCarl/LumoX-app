@@ -8,6 +8,8 @@ import { esc } from '../lib/html';
 import { button, input } from '../lib/widgets';
 import { confirmDialog } from '../lib/confirm';
 import { openCreateMatrixModal } from './create-matrix-modal';
+import type { FixtureDTO, DefDTO, ModeDTO } from '../../main/dto';
+import type { IpcResult } from '../../main/ipc-contract';
 
 const { lumox } = window;
 
@@ -48,17 +50,17 @@ export async function makeLibraryTile() {
   let vendors: { name: string; count: number; source: string }[] = [];
   try {
     vendors = (await lumox?.library?.vendors()) ?? [];
-  } catch (err: any) {
-    treeEl.innerHTML = `<div class="muted pad">Library unavailable:<br>${esc(err.message)}</div>`;
+  } catch (err) {
+    treeEl.innerHTML = `<div class="muted pad">Library unavailable:<br>${esc((err as Error).message)}</div>`;
     return tile;
   }
-  const loaded = new Map<string, any[]>();   // vendor → its fixture DTOs (once parsed)
-  const byId = new Map<string, any>();        // id → DTO (for detail / drag / delete)
+  const loaded = new Map<string, DefDTO[]>();   // vendor → its fixture DTOs (once parsed)
+  const byId = new Map<string, DefDTO>();        // id → DTO (for detail / drag / delete)
   let allLoaded = false;
   const totalCount = () => vendors.reduce((s, v) => s + v.count, 0);
-  const indexDefs = (list: any[]) => { for (const d of list) byId.set(d.id, d); };
+  const indexDefs = (list: DefDTO[]) => { for (const d of list) byId.set(d.id, d); };
 
-  async function loadVendor(name: string): Promise<any[]> {
+  async function loadVendor(name: string): Promise<DefDTO[]> {
     const cached = loaded.get(name);
     if (cached) return cached;
     const list = (await lumox.library.vendor(name)) ?? [];
@@ -144,7 +146,7 @@ export async function makeLibraryTile() {
   }
 
   // ---- tree render -------------------------------------------------------
-  function itemHTML(d: any): string {
+  function itemHTML(d: DefDTO): string {
     const ch = d.modes?.[0]?.channelCount ?? '?';
     const edit = `<button class="ti-edit" draggable="false" title="${d.source === 'user' ? 'Edit this fixture' : 'Edit (saves a Custom copy)'}" aria-label="Edit fixture"><i class="fa-solid fa-pen"></i></button>`;
     const del = d.source === 'user'
@@ -154,7 +156,7 @@ export async function makeLibraryTile() {
       <span class="ti-model">${esc(d.model)}</span><span class="ti-right"><span class="ti-ch">${ch}ch</span>${edit}${del}</span></div>`;
   }
 
-  function accHTML(vendor: string, items: any[] | null, collapsed: boolean, count: number): string {
+  function accHTML(vendor: string, items: DefDTO[] | null, collapsed: boolean, count: number): string {
     const inner = items
       ? items.map(itemHTML).join('')
       : (collapsed ? '' : '<div class="muted pad">Loading…</div>');   // expanded but not yet fetched
@@ -176,7 +178,7 @@ export async function makeLibraryTile() {
     if (q) {
       // Search spans the whole library — force a full load, then filter.
       await loadAll();
-      const byVendor = new Map<string, any[]>();
+      const byVendor = new Map<string, DefDTO[]>();
       for (const d of byId.values()) {
         if (!d.manufacturer || !d.model) continue;
         if (!`${d.manufacturer} ${d.model}`.toLowerCase().includes(q)) continue;
@@ -210,7 +212,7 @@ export async function makeLibraryTile() {
   // ---- patch detail form (shown only when a fixture is selected) -------
   // Next free address = right after the last patched fixture on the universe.
   async function afterLastAddress(universeId: number) {
-    let fixtures: any[] = [];
+    let fixtures: FixtureDTO[] = [];
     try { fixtures = await lumox.patch.list(); } catch { /* ignore */ }
     let last = 0;
     for (const f of fixtures) if (f.universeId === universeId) last = Math.max(last, f.endAddress);
@@ -224,7 +226,7 @@ export async function makeLibraryTile() {
     if (!d) { detailEl.classList.remove('show'); detailEl.innerHTML = ''; return; }
     detailEl.classList.add('show');
 
-    let universes: any[] = [];
+    let universes: IpcResult<'lumox:universes:list'> = [];
     try { universes = await lumox.universes.list(); } catch { /* ignore */ }
     if (!universes.length) universes = [{ id: 0, name: 'Universe 1' }];
 
@@ -239,7 +241,7 @@ export async function makeLibraryTile() {
       <div class="ld-title">${esc(d.model)} <span class="muted">${ch ? `(${ch} Channel${ch === 1 ? '' : 's'})` : ''}</span></div>
       ${d.modes.length > 1 ? `
       <label class="frow"><span>Mode</span>
-        <select id="ld-mode">${d.modes.map((m: any, i: number) =>
+        <select id="ld-mode">${d.modes.map((m: ModeDTO, i: number) =>
           `<option value="${esc(m.id)}"${i === 0 ? ' selected' : ''}>${esc(m.name)} · ${m.channelCount}ch</option>`).join('')}</select></label>` : ''}
       <label class="frow"><span>DMX Universe</span>
         <select id="ld-uni">${universes.map((u) =>
@@ -275,8 +277,8 @@ export async function makeLibraryTile() {
         });
         bus.emit(EV.PATCH_CHANGED);   // PATCH_CHANGED handler re-renders + advances address
         bus.emit(EV.GROUPS_CHANGED);
-      } catch (err: any) {
-        msgEl.textContent = String(err.message || err).replace(/^Error:\s*/, '');
+      } catch (err) {
+        msgEl.textContent = String((err as Error).message || err).replace(/^Error:\s*/, '');
       }
     });
   }

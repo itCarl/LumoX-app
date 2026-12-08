@@ -23,7 +23,7 @@ test.describe('scene properties interactions', () => {
 
   test('every FX-add button appends a layer block', async ({ page }) => {
     await page.click('.sp-railbtn[data-nav="rack"]');
-    const adders = page.locator('.fxadd-btn[data-kind]');
+    const adders = page.locator('.fxgrid-btn[data-act="addlayer"]');
     const kinds = await adders.count();
     expect(kinds).toBe(6);
     for (let i = 0; i < kinds; i++) {
@@ -36,7 +36,7 @@ test.describe('scene properties interactions', () => {
 
   test('expanding/collapsing a layer block toggles open', async ({ page }) => {
     await page.click('.sp-railbtn[data-nav="rack"]');
-    await page.locator('.fxadd-btn[data-kind="color"]').click();
+    await page.locator('.fxgrid-btn[data-act="addlayer"][data-kind="color"]').click();
     const block = page.locator('.fxblock').first();
     const head = block.locator('.fxblock-hd');
     const wasOpen = await block.evaluate((el) => el.classList.contains('open'));
@@ -45,10 +45,11 @@ test.describe('scene properties interactions', () => {
   });
 
   test('base STATIC / CHASE toggle changes the scene type', async ({ page }) => {
-    await page.click('.sp-railbtn[data-nav="base"]');
-    await page.click('.seg-btn[data-act="base"][data-val="chase"]');
+    await page.click('.sp-railbtn[data-nav="rack"]');
+    const toggle = page.locator('.fxgrid-btn[data-act="basetype"]');
+    await toggle.click();
     await expect.poll(() => ipc<any>(page, 'scenes.get', sid).then((s) => s.type)).toBe('chase');
-    await page.click('.seg-btn[data-act="base"][data-val="static"]');
+    await toggle.click();
     await expect.poll(() => ipc<any>(page, 'scenes.get', sid).then((s) => s.type)).toBe('static');
   });
 });

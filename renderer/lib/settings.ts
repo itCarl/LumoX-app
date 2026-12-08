@@ -3,7 +3,7 @@
 // (`<html lang>`) and accent colour (`--accent`, which the whole theme reads) —
 // and re-applies them when settings change. Shared by every renderer window.
 
-import type { AppSettings } from '../lumox.d';
+import type { AppSettings } from '../../main/dto';
 
 const { lumox } = window;
 

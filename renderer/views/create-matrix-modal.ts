@@ -8,7 +8,7 @@
 
 import { node, html } from '../lib/dom';
 import { button, input } from '../lib/widgets';
-import type { MatrixGenOptions } from '../lumox.d';
+import type { MatrixGenOptions } from '../../src/index';
 
 const { lumox } = window;
 
@@ -171,9 +171,9 @@ export async function buildCreateMatrixBody(): Promise<HTMLElement> {
     try {
       await lumox.library.createMatrix(opts);
       lumox.win.closeSelf();   // the library tile refreshes via the library:changed broadcast
-    } catch (err: any) {
+    } catch (err) {
       createBtn.disabled = false;
-      readout.innerHTML = `<span class="cm-bad">${String(err?.message ?? err).replace(/^Error:\s*/, '')}</span>`;
+      readout.innerHTML = `<span class="cm-bad">${String((err as Error)?.message ?? err).replace(/^Error:\s*/, '')}</span>`;
     }
   });
 

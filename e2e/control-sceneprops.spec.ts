@@ -28,7 +28,7 @@ test.describe('scene properties tile', () => {
 
   test('adding an FX layer appends a layer block (undoable)', async ({ page }) => {
     await page.locator('.sp-railbtn[data-nav="rack"]').click();
-    const adders = page.locator('.fxadd-btn');
+    const adders = page.locator('.fxgrid-btn[data-act="addlayer"]');
     await expect(adders.first()).toBeVisible();
 
     const before = await page.locator('.fxblock').count();

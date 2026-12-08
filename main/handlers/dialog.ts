@@ -5,22 +5,9 @@
 // (an `input` spec) resolves with the entered text, or null when cancelled.
 // Closing the window (its X / Esc) resolves with the spec's `cancelId`.
 
-import { ipcMain } from 'electron';
+import { handle } from '../ipc';
 import { openDialogWindow, closeDialogWindow } from '../windows';
-
-export type DialogVariant = 'default' | 'primary' | 'danger';
-export interface DialogButton { id: string; label: string; variant?: DialogVariant; }
-export interface DialogSpec {
-  title: string;
-  message: string;
-  detail?: string;        // secondary, dimmed line
-  list?: string[];        // optional bullet list (e.g. missing-fixture lines)
-  input?: { value?: string; placeholder?: string };   // present → render a single text field (a rename/name prompt)
-  buttons: DialogButton[];
-  cancelId: string;       // id returned when the window is dismissed without a choice
-  width?: number;
-  height?: number;
-}
+import type { DialogSpec } from '../dto';
 
 interface DialogResult { id: string; value?: string }
 let currentSpec: DialogSpec | null = null;
@@ -56,13 +43,13 @@ export function openPrompt(spec: DialogSpec): Promise<string | null> {
 export function registerDialogHandlers(): void {
   // Renderer-initiated dialogs (notices, confirmations) — open the window and
   // return the clicked button id, so a view can `await lumox.dialog.open(spec)`.
-  ipcMain.handle('lumox:dialog:open', (_e, spec: DialogSpec) => openDialog(spec));
+  handle('lumox:dialog:open', (_e, spec: DialogSpec) => openDialog(spec));
   // Renderer-initiated text prompt — returns the entered string (or null).
-  ipcMain.handle('lumox:dialog:prompt', (_e, spec: DialogSpec) => openPrompt(spec));
+  handle('lumox:dialog:prompt', (_e, spec: DialogSpec) => openPrompt(spec));
   // The dialog window fetches its spec on load.
-  ipcMain.handle('lumox:dialog:spec', () => currentSpec);
+  handle('lumox:dialog:spec', () => currentSpec);
   // …and reports the clicked button id (+ any text value). Closing does the rest.
-  ipcMain.handle('lumox:dialog:resolve', (_e, id: string, value?: string) => {
+  handle('lumox:dialog:resolve', (_e, id: string, value?: string) => {
     const r = pending; const spec = currentSpec;
     pending = null; currentSpec = null;
     const valid = typeof id === 'string' && spec?.buttons.some((b) => b.id === id);

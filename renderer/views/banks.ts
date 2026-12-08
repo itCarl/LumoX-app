@@ -10,6 +10,8 @@ import { openMenu, type MenuItem } from '../lib/widgets';
 import { onShortcut } from '../lib/keys';
 import { promptText } from '../lib/prompt';
 import { bus, EV } from '../lib/bus';
+import type { SceneType } from '../../src/index';
+import type { BankDTO, SceneDTO } from '../../main/dto';
 
 const { lumox } = window;
 
@@ -39,15 +41,15 @@ export async function makeBanksTile() {
   let emitted: string | null = null;      // last BANK_SELECTED we broadcast
   let selected: string | null = null;     // scene chosen for editing (the right strip)
   const compact = new Set<string>();       // bank ids shown compact (scene cells shrunk to just the name)
-  let banks: any[] = [];
+  let banks: BankDTO[] = [];
   let pollTimer: number | null = null;   // refreshes active scenes while they animate
   let rafId: number | null = null;       // smooth timeline interpolation between polls
   let anchorAt = 0;                       // performance.now() at the last reload (phase anchor)
 
   const findScene = (id: string) =>
-    banks.find((b) => b.scenes.some((s: any) => s.id === id))?.scenes.find((s: any) => s.id === id);
+    banks.find((b) => b.scenes.some((s: SceneDTO) => s.id === id))?.scenes.find((s: SceneDTO) => s.id === id);
   // Cell label: chase shows its step count; otherwise the FX-rack size, else STATIC.
-  const typeLabel = (s: any) =>
+  const typeLabel = (s: SceneDTO) =>
     s.type === 'chase' ? `CHASE ${s.stepCount}`
       : (s.layers?.length ? `FX ${s.layers.length}` : 'STATIC');
 
@@ -56,9 +58,9 @@ export async function makeBanksTile() {
   // shows none. The cell also gets a loop icon; the strip fills with the live
   // position within the cycle.
   // Live position within the cycle (counts up; wraps each cycle).
-  const sceneCurrentMs = (s: any): number =>
+  const sceneCurrentMs = (s: SceneDTO): number =>
     (((s.phaseMs ?? 0) % s.cycleMs) + s.cycleMs) % s.cycleMs;
-  const sceneFrac = (s: any): number => sceneCurrentMs(s) / s.cycleMs;
+  const sceneFrac = (s: SceneDTO): number => sceneCurrentMs(s) / s.cycleMs;
   // mm:ss:cs timecode — 880ms → "00m00s88", 65430ms → "01m05s43".
   const timecode = (ms: number): string => {
     const t = Math.max(0, Math.round(ms));
@@ -72,9 +74,9 @@ export async function makeBanksTile() {
   // `selected` and live values (level/timeline) are NOT in the signature — they
   // are patched in place.
   function structuralSig(): string {
-    return `${active}|` + banks.map((b: any) =>
+    return `${active}|` + banks.map((b) =>
       `${b.id}${compact.has(b.id) ? '~' : ''}[` +
-      b.scenes.map((s: any) => `${s.id}${s.active ? 'A' : ''}${s.cycleMs > 0 ? 'L' : ''}${s.name}:${typeLabel(s)}`).join(',') +
+      b.scenes.map((s: SceneDTO) => `${s.id}${s.active ? 'A' : ''}${s.cycleMs > 0 ? 'L' : ''}${s.name}:${typeLabel(s)}`).join(',') +
       ']').join(';');
   }
   let domSig = '';
@@ -88,7 +90,7 @@ export async function makeBanksTile() {
       <div class="bank-col${compact.has(b.id) ? ' compact' : ''}" data-bank="${b.id}" style="--bank:${bankColor(i)}">
         <button class="bank-col-head" data-bank="${b.id}" title="Compact / expand scenes"><span>${b.name}</span><span class="bk-chev"><i class="fa-solid fa-chevron-down"></i></span></button>
         <button class="bk-cap" data-bank="${b.id}" title="Capture current output as a scene">${raw(ICON.plus)}</button>
-        ${b.scenes.map((s: any) => html`
+        ${b.scenes.map((s: SceneDTO) => html`
           <div class="scene-cell${s.active ? ' active' : ''}${s.id === selected ? ' selected' : ''}" data-scene="${s.id}" data-midi="scene:${s.id}" style="--sc:${bankColor(i)}">
             <div class="sc-box">
               <div class="sc-level" style="height:${Math.round(s.opacity * 100)}%"></div>
@@ -125,7 +127,7 @@ export async function makeBanksTile() {
   // scenes animate: the (non-structural) selected highlight + each cell's level
   // and active-scene timeline values.
   function applyLive() {
-    for (const b of banks) for (const s of b.scenes as any[]) {
+    for (const b of banks) for (const s of b.scenes) {
       const cell = cols.el.querySelector(`.scene-cell[data-scene="${s.id}"]`) as HTMLElement | null;
       if (!cell) continue;
       cell.classList.toggle('selected', s.id === selected);
@@ -169,7 +171,7 @@ export async function makeBanksTile() {
   // opacity (no ramp to detect), so it must be polled explicitly via `transitioning`.
   // Coarse (250ms); the rAF loop below interpolates the timeline smoothly between polls.
   function syncPolling() {
-    const need = banks.some((b) => b.scenes.some((s: any) =>
+    const need = banks.some((b) => b.scenes.some((s: SceneDTO) =>
       s.transitioning || s.fading || (s.active && s.cycleMs > 0)));
     if (need && pollTimer == null) pollTimer = window.setInterval(poll, 250);
     else if (!need && pollTimer != null) { clearInterval(pollTimer); pollTimer = null; }
@@ -181,7 +183,7 @@ export async function makeBanksTile() {
   // hold). Re-anchored every poll, so it never drifts from the engine.
   function frame() {
     const dt = performance.now() - anchorAt;
-    for (const b of banks) for (const s of b.scenes as any[]) {
+    for (const b of banks) for (const s of b.scenes) {
       if (!s.active || !(s.cycleMs > 0) || s.paused) continue;
       const cell = cols.el.querySelector(`.scene-cell[data-scene="${s.id}"]`);
       if (!cell) continue;
@@ -193,7 +195,7 @@ export async function makeBanksTile() {
     rafId = requestAnimationFrame(frame);
   }
   function syncRaf() {
-    const live = banks.some((b) => b.scenes.some((s: any) => s.active && s.cycleMs > 0 && !s.paused));
+    const live = banks.some((b) => b.scenes.some((s: SceneDTO) => s.active && s.cycleMs > 0 && !s.paused));
     if (live && rafId == null) rafId = requestAnimationFrame(frame);
     else if (!live && rafId != null) { cancelAnimationFrame(rafId); rafId = null; }
   }
@@ -254,7 +256,7 @@ export async function makeBanksTile() {
     if ((e.target as HTMLElement).closest('.sc-strip')) return;
     const id = t.dataset.scene as string;
     const s = findScene(id);
-    if ((s as any)?.flash) return;
+    if (s?.flash) return;
     // Toggle off the LIVE DOM class, not the `banks` snapshot — the latter only
     // refreshes on reload(), so a rapid second click would read stale state and
     // re-activate instead of toggling off.
@@ -269,7 +271,7 @@ export async function makeBanksTile() {
   cols.on('pointerdown', '.scene-cell', async (e, t) => {
     if ((e.target as HTMLElement).closest('.sc-strip')) return;
     const id = t.dataset.scene as string;
-    if (!(findScene(id) as any)?.flash) return;
+    if (!findScene(id)?.flash) return;
     await lumox.scenes.recall(id, true);
     reload();
     const up = async () => {
@@ -303,7 +305,7 @@ export async function makeBanksTile() {
     // become the live target for any selection-driven FX). The stage adopts this
     // via the FIXTURE_SELECTED bridge; skip when the scene drives nothing.
     if (!selectFixtures) return;
-    const fids = (findScene(id) as any)?.fixtureIds as string[] | undefined;
+    const fids = findScene(id)?.fixtureIds;
     if (fids?.length) bus.emit(EV.FIXTURE_SELECTED, { ids: fids, src: 'banks' });
   }
 
@@ -347,7 +349,7 @@ export async function makeBanksTile() {
   function showSceneMenu(e: MouseEvent, sceneId: string) {
     const sc = findScene(sceneId);
     const type = sc?.type ?? 'static';
-    const setType = (t: string) => async () => {
+    const setType = (t: SceneType) => async () => {
       await lumox.scenes.setType(sceneId, t);
       bus.emit(EV.SCENE_UPDATED, sceneId);   // panel re-evaluates its control enable-matrix
       reload();

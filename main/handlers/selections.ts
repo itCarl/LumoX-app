@@ -5,7 +5,7 @@
 // across it. list/save/rename/remove/setFixtures mutate saved show state (the
 // IPC wrapper flags the project dirty); `:recall` is transient (live target only).
 
-import { ipcMain } from 'electron';
+import { handle, sendTo } from '../ipc';
 import { show } from '../context';
 import { setSelection } from '../services/SelectionService';
 import { selectionJSON } from '../serializers';
@@ -18,9 +18,9 @@ const dedupePruned = (ids: string[]): string[] => {
 };
 
 export function registerSavedSelectionHandlers(): void {
-  ipcMain.handle('lumox:selections:list', () => show.listSelections().map(selectionJSON));
+  handle('lumox:selections:list', () => show.listSelections().map(selectionJSON));
 
-  ipcMain.handle('lumox:selections:save', (_e, { name, fixtureIds } = {}) => {
+  handle('lumox:selections:save', (_e, { name, fixtureIds } = {}) => {
     const ids = dedupePruned(fixtureIds ?? []);
     if (!ids.length) return null;   // nothing selected → nothing to save
     const n = show.listSelections().length + 1;
@@ -32,25 +32,25 @@ export function registerSavedSelectionHandlers(): void {
     return selectionJSON(sel);
   });
 
-  ipcMain.handle('lumox:selections:rename', (_e, { id, name }) => {
+  handle('lumox:selections:rename', (_e, { id, name }) => {
     const s = show.selections.get(id);
     if (s && name != null) s.name = String(name).trim() || s.name;
   });
 
-  ipcMain.handle('lumox:selections:remove', (_e, id) => show.removeSelection(id));
+  handle('lumox:selections:remove', (_e, id) => show.removeSelection(id));
 
-  ipcMain.handle('lumox:selections:setFixtures', (_e, { id, fixtureIds }) => {
+  handle('lumox:selections:setFixtures', (_e, { id, fixtureIds }) => {
     const s = show.selections.get(id);
     if (s) s.fixtureIds = dedupePruned(fixtureIds ?? []);
   });
 
   // Recall — load a saved selection into the live programming selection, in its
   // stored order, and broadcast so every view's badges + FX fan adopt it.
-  ipcMain.handle('lumox:selections:recall', (_e, id) => {
+  handle('lumox:selections:recall', (_e, id) => {
     const s = show.selections.get(id);
     if (!s) return [];
     const ids = setSelection(s.fixtureIds);
-    getMainWindow()?.webContents.send('selection:changed', ids);
+    sendTo(getMainWindow()?.webContents, 'selection:changed', ids);
     return ids;
   });
 }

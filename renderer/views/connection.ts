@@ -6,10 +6,9 @@
 
 import { html, node, raw } from '../lib/dom';
 import { audioEngine, type SpectrumFrame, type Unsubscribe } from '../lib/audio-engine';
-import type {
-  UniverseOutputRow, DmxProtocol, FrameMode, DiscoveredDevice,
-  AudioBinding, AudioSource, AudioTarget, AudioCurve,
-} from '../lumox.d';
+import type { OutputPatchRowDTO, DmxProtocol } from '../../main/dto';
+import type { FrameMode, DiscoveredDevice } from '../../src/index';
+import type { AudioBinding, AudioSource, AudioTarget, AudioCurve } from '../../main/services/AudioBindingService';
 
 const { lumox } = window;
 const POLL_MS = 1000;
@@ -121,13 +120,13 @@ export async function makeConnectionView(): Promise<HTMLElement> {
   const SCAN_MS = 120000;     // auto-stop a scan after ~2 minutes
 
   // Latest patch rows — kept so a discovered node can be matched to a universe.
-  let patchRows: UniverseOutputRow[] = [];
+  let patchRows: OutputPatchRowDTO[] = [];
 
   // Push one universe's config, then rebuild from the authoritative result.
-  const set = (universeId: number, patch: Partial<UniverseOutputRow>) =>
+  const set = (universeId: number, patch: Partial<OutputPatchRowDTO>) =>
     lumox.outputs.setUniverse({ universeId, ...patch }).then(rebuild).catch(() => {});
 
-  function applyStatus(row: HTMLElement, r: UniverseOutputRow): void {
+  function applyStatus(row: HTMLElement, r: OutputPatchRowDTO): void {
     const dot = row.querySelector('.cx-rowstat .cx-dot') as HTMLElement;
     const stat = row.querySelector('.cx-rowstat') as HTMLElement;
     dot.className = 'cx-dot' + (r.transmitting ? ' tx' : (r.enabled && r.isOpen) ? ' idle' : '');
@@ -135,7 +134,7 @@ export async function makeConnectionView(): Promise<HTMLElement> {
     row.classList.toggle('off', !r.enabled);
   }
 
-  function rowEl(r: UniverseOutputRow): HTMLElement {
+  function rowEl(r: OutputPatchRowDTO): HTMLElement {
     const sacn = r.protocol === 'sacn';
     const row = node(html`
       <div class="cx-row${r.enabled ? '' : ' off'}" data-u="${r.universeId}">
@@ -166,7 +165,7 @@ export async function makeConnectionView(): Promise<HTMLElement> {
     return row;
   }
 
-  function updatePill(rows: UniverseOutputRow[]): void {
+  function updatePill(rows: OutputPatchRowDTO[]): void {
     const tx = rows.filter((r) => r.transmitting).length;
     const on = rows.some((r) => r.enabled && r.isOpen);
     pill.classList.toggle('on', on);
@@ -175,7 +174,7 @@ export async function makeConnectionView(): Promise<HTMLElement> {
 
   // Full rebuild — used on load and after a config edit (which blurs the control).
   async function rebuild(): Promise<void> {
-    let rows: UniverseOutputRow[] = [];
+    let rows: OutputPatchRowDTO[] = [];
     try { rows = await lumox.outputs.patch(); } catch { rows = []; }
     patchRows = rows;
     if (rows.length) {
@@ -190,7 +189,7 @@ export async function makeConnectionView(): Promise<HTMLElement> {
   // Lightweight status refresh — used by the poll, so it never clobbers a control
   // the user is interacting with.
   async function pollStatus(): Promise<void> {
-    let rows: UniverseOutputRow[] = [];
+    let rows: OutputPatchRowDTO[] = [];
     try { rows = await lumox.outputs.patch(); } catch { return; }
     patchRows = rows;
     for (const r of rows) {

@@ -98,7 +98,7 @@ const root = document.getElementById('fe-root') as HTMLElement;
         defaultValue: c.defaultValue ?? undefined,
         capabilities: (c.capabilities ?? []).map((cap: any) => ({ ...cap })) as Cap[],
       })),
-      emitters: Array.isArray(m.emitters) ? m.emitters.map((g: any) => [...g]) : undefined,
+      emitters: Array.isArray(m.emitters) ? m.emitters.map((g: number[]) => [...g]) : undefined,
     }));
   const state = {
     modes: (target ? loadModes(target.def) : [{ name: 'Default', channels: [

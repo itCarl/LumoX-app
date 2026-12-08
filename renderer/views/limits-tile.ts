@@ -15,6 +15,7 @@
 import { bus, EV } from '../lib/bus';
 import { html, mount, raw } from '../lib/dom';
 import { toggle as toggleSwitch } from '../lib/widgets';
+import type { FixtureDTO } from '../../main/dto';
 
 const { lumox } = window;
 
@@ -23,8 +24,8 @@ const { lumox } = window;
 const PAN_DEFAULT_DEG = 540;
 const TILT_DEFAULT_DEG = 270;
 
-const hasType = (fx: any, pred: (t: string) => boolean): boolean => (fx.channels as any[]).some((c) => c.typeId && pred(c.typeId));
-const isIntensityFx = (fx: any): boolean => (fx.channels as any[]).some((c) => c.isIntensity);
+const hasType = (fx: FixtureDTO, pred: (t: string) => boolean): boolean => fx.channels.some((c) => c.typeId && pred(c.typeId));
+const isIntensityFx = (fx: FixtureDTO): boolean => fx.channels.some((c) => c.isIntensity);
 const clampB = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 const clampP = (v: number): number => (v < 0 ? 0 : v > 100 ? 100 : Math.round(v));
 const toPct = (byte: number): number => Math.round((byte / 255) * 100);    // DMX byte → 0–100 %
@@ -55,14 +56,14 @@ export async function makeLimitsTile(): Promise<{ tile: HTMLElement; refresh: ()
   const clearBtn = tile.querySelector('.lt-clear') as HTMLButtonElement;
 
   let ids: string[] = [];          // current selection
-  let targets: any[] = [];         // selected fixture DTOs
+  let targets: FixtureDTO[] = [];         // selected fixture DTOs
   let lim: Limits = {};            // working limits (seed = first target)
 
   const apply = (patch: Record<string, unknown>) => { void lumox.fixtures.setLimits(ids, patch); };
 
   async function reload(next?: string[]) {
     if (next) ids = next;
-    let all: any[] = [];
+    let all: FixtureDTO[] = [];
     try { all = await lumox.patch.list(); } catch { all = []; }
     targets = all.filter((f) => ids.includes(f.id));
     lim = { ...(targets[0]?.limits ?? {}) } as Limits;

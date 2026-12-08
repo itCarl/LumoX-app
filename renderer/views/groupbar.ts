@@ -9,6 +9,7 @@ import { html, mount } from '../lib/dom';
 import { openMenu } from '../lib/widgets';
 import { promptText } from '../lib/prompt';
 import { openGroupOrderModal } from './group-order-modal';
+import type { FixtureDTO, GroupDTO } from '../../main/dto';
 
 const { lumox } = window;
 
@@ -20,7 +21,7 @@ export async function makeGroupBarTile(): Promise<{ tile: HTMLElement; refresh: 
     <div id="gb-tabs" class="gb-tabs"></div>`;
 
   const tabs = mount(tile.querySelector('#gb-tabs') as HTMLElement);
-  let groups: any[] = [];
+  let groups: GroupDTO[] = [];
 
   async function reload() {
     try { groups = await lumox.groups.list(); } catch { groups = []; }
@@ -63,7 +64,7 @@ export async function makeGroupBarTile(): Promise<{ tile: HTMLElement; refresh: 
   bus.on(EV.GROUPS_CHANGED, reload);
 
   // ---- context menu ----------------------------------------------------
-  function showGroupMenu(e: MouseEvent, g: any) {
+  function showGroupMenu(e: MouseEvent, g: GroupDTO) {
     openMenu([
       { header: g.name, color: g.color },
       { label: 'Add fixture…', onClick: () => showAddFixture(e, g) },
@@ -88,8 +89,8 @@ export async function makeGroupBarTile(): Promise<{ tile: HTMLElement; refresh: 
     ], { at: e });
   }
 
-  async function showAddFixture(e: MouseEvent, g: any) {
-    let fixtures: any[] = [];
+  async function showAddFixture(e: MouseEvent, g: GroupDTO) {
+    let fixtures: FixtureDTO[] = [];
     try { fixtures = await lumox.patch.list(); } catch { /* ignore */ }
     const eligible = fixtures.filter((f) => f.configKey === g.configKey && !g.fixtureIds.includes(f.id));
     openMenu([
@@ -99,7 +100,7 @@ export async function makeGroupBarTile(): Promise<{ tile: HTMLElement; refresh: 
             label: `${f.name}  @${f.startAddress}`,
             onClick: async () => {
               try { await lumox.groups.setFixtures(g.id, [...g.fixtureIds, f.id]); }
-              catch (err: any) { console.error('[groups] add fixture failed:', err.message); }
+              catch (err) { console.error('[groups] add fixture failed:', (err as Error).message); }
               bus.emit(EV.GROUPS_CHANGED);
               bus.emit(EV.PATCH_CHANGED);
             },

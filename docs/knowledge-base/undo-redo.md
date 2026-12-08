@@ -3,7 +3,7 @@
 **Status:** stable
 **Files:** `main/services/HistoryService.ts`, `main/handlers/history.ts`,
 `main/handlers/index.ts` (recording seam), `main/handlers/project.ts` +
-`main/index.ts` (reset points), `preload.ts`, `renderer/lumox.d.ts`,
+`main/index.ts` (reset points), `preload.ts`, `main/ipc.ts`,
 `renderer/index.ts` (shortcuts + ⋯ menu)
 
 ## What
@@ -25,9 +25,9 @@ snapshot is just `buildProject()`, and undo/redo replace all state with
 `restoreProject()` (the same path a project open uses). No per-command inverse
 logic to maintain.
 
-- **The seam.** `registerHandlers()` (`main/handlers/index.ts`) already wraps
-  `ipcMain.handle` so any show-mutating channel flips the dirty flag. The same
-  wrapper now also calls `recordHistory(channel)` — so *dirtying ⟺ undoable*, one
+- **The seam.** The typed `handle()` in `main/ipc.ts` wraps every handler so any
+  show-mutating channel flips the dirty flag. The same wrapper also calls
+  `recordHistory(channel)` — so *dirtying ⟺ undoable*, one
   place, automatically covering every current and future mutating channel.
 - **HistoryService** holds the serialized `present` baseline plus `undoStack` /
   `redoStack` of project-JSON strings (capped at `MAX_DEPTH = 100`):

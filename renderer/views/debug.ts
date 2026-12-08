@@ -3,6 +3,7 @@
 
 import { esc } from '../lib/html';
 import { button } from '../lib/widgets';
+import type { IpcResult } from '../../main/ipc-contract';
 
 const { lumox } = window;
 const CHANNELS = 512;
@@ -21,7 +22,7 @@ export async function makeDebugView(): Promise<HTMLElement> {
   const uniSel = el.querySelector('#dbg-uni') as HTMLSelectElement;
   const grid = el.querySelector('#dbg-grid') as HTMLElement;
 
-  let universes: any[] = [];
+  let universes: IpcResult<'lumox:universes:list'> = [];
   try { universes = await lumox.universes.list(); } catch { universes = []; }
   if (!universes.length) universes = [{ id: 0, name: 'Universe 1' }];
   uniSel.innerHTML = universes.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');

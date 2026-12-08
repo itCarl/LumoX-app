@@ -9,7 +9,7 @@
 // (MidiService); this window just renders pushed events and issues commands.
 
 import { html, mount } from './lib/dom';
-import type { MidiBinding, MidiStatus, MidiMonitorMessage, MidiAwaitingInput, MidiCapabilities } from './lumox';
+import type { MidiBindingView, MidiStatus, MidiMonitorMessage, MidiAwaitingInput, MidiCapabilities } from '../main/services/MidiService';
 
 const { lumox } = window;
 
@@ -36,17 +36,17 @@ const table = mount(root.querySelector('#mw-table') as HTMLElement);
 const addBtn = root.querySelector('#mw-add') as HTMLButtonElement;
 
 let assigning = false;
-let bindings: MidiBinding[] = [];                                          // last bindings (re-render on caps change)
+let bindings: MidiBindingView[] = [];                                          // last bindings (re-render on caps change)
 let caps: MidiCapabilities = { deviceId: null, palette: [], ledModes: [] }; // connected device's LED capabilities
 
 // Default LED colour for a binding when none is chosen — from the device palette.
-const ledColorOf = (b: MidiBinding) =>
+const ledColorOf = (b: MidiBindingView) =>
   b.options.ledColor ?? (caps.palette.some((c) => c.name === 'cyan') && b.action.key !== 'blackout.toggle' ? 'cyan'
     : caps.palette.some((c) => c.name === 'red') && b.action.key === 'blackout.toggle' ? 'red'
     : caps.palette[0]?.name ?? '');
 
 // Hex for a trigger row's live indicator dot (its LED colour, or the UI accent).
-const ledHexOf = (b: MidiBinding) => caps.palette.find((c) => c.name === ledColorOf(b))?.hex ?? 'var(--accent)';
+const ledHexOf = (b: MidiBindingView) => caps.palette.find((c) => c.name === ledColorOf(b))?.hex ?? 'var(--accent)';
 
 // ---- connection status -------------------------------------------------
 function applyStatus(s: MidiStatus) {
@@ -68,12 +68,12 @@ function applyAwaiting(a: MidiAwaitingInput) {
 }
 
 // ---- mappings table ----------------------------------------------------
-const triggerLabel = (b: MidiBinding) =>
+const triggerLabel = (b: MidiBindingView) =>
   `${b.trigger.type === 'note' ? 'Note' : 'CC'} ch${b.trigger.channel} #${b.trigger.number}`;
 
 const MODE_LABEL: Record<string, string> = { solid: 'Solid', blink: 'Blink', fade: 'Fade' };
 
-function renderTable(list: MidiBinding[]) {
+function renderTable(list: MidiBindingView[]) {
   bindings = list;
   if (!list.length) {
     table.set(html`<div class="mw-empty">No mappings yet. Click <b>Add mapping</b>, pick a control in the main

@@ -7,7 +7,7 @@
 
 import { node, html } from '../lib/dom';
 import { input } from '../lib/widgets';
-import type { AppSettings, AppLanguage, TempoSource, TransportStatus } from '../lumox.d';
+import type { AppSettings, AppLanguage, TempoSource, TransportStatus } from '../../main/dto';
 
 const { lumox } = window;
 
